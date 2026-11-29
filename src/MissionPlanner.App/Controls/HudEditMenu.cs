@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using MissionPlanner.App.Controls.Video;
 using MissionPlanner.App.Core.Localization;
 using MissionPlanner.App.Core.ViewModels.FlightData;
 
@@ -47,17 +46,17 @@ public static class HudEditMenu
 
             if (element.IsMovable)
             {
-                var bg = HudVideoMenu.Item("Background box", () => HudLayout.Update(id, x => x with { Background = !x.Background }));
+                var bg = Item("Background box", () => HudLayout.Update(id, x => x with { Background = !x.Background }));
                 bg.ToggleType = MenuItemToggleType.CheckBox;
                 bg.IsChecked = element.Background;
                 menu.Items.Add(bg);
                 if (element.Kind != HudElementKind.Value)
-                    menu.Items.Add(HudVideoMenu.Item("Bring to front", () => HudLayout.BringToFront(id)));
+                    menu.Items.Add(Item("Bring to front", () => HudLayout.BringToFront(id)));
             }
 
-            menu.Items.Add(HudVideoMenu.Item("Reset position and style", () =>
+            menu.Items.Add(Item("Reset position and style", () =>
                 HudLayout.Update(id, x => new HudElement { Id = x.Id, Kind = x.Kind, Field = x.Field })));
-            menu.Items.Add(HudVideoMenu.Item(element.Kind == HudElementKind.Value ? "Remove" : "Hide", () => HudLayout.Remove(id)));
+            menu.Items.Add(Item(element.Kind == HudElementKind.Value ? "Remove" : "Hide", () => HudLayout.Remove(id)));
             menu.Items.Add(new Separator());
         }
 
@@ -66,25 +65,33 @@ public static class HudEditMenu
         foreach (var e in hidden)
         {
             var kind = e.Kind;
-            add.Items.Add(HudVideoMenu.Item(e.DisplayName, () => HudLayout.Show(kind)));
+            add.Items.Add(Item(e.DisplayName, () => HudLayout.Show(kind)));
         }
 
         if (hidden.Count > 0)
             add.Items.Add(new Separator());
-        var value = HudVideoMenu.Item("Telemetry value…", () => openValuePicker?.Invoke());
+        var value = Item("Telemetry value…", () => openValuePicker?.Invoke());
         value.IsEnabled = openValuePicker != null;
         add.Items.Add(value);
         menu.Items.Add(add);
 
-        menu.Items.Add(HudVideoMenu.Item("Show all stock elements", () =>
+        menu.Items.Add(Item("Show all stock elements", () =>
         {
             foreach (var k in HudLayout.StockKinds)
                 HudLayout.Show(k);
         }));
-        menu.Items.Add(HudVideoMenu.Item("Reset HUD layout", HudLayout.Reset));
+        menu.Items.Add(Item("Reset HUD layout", HudLayout.Reset));
         menu.Items.Add(new Separator());
-        menu.Items.Add(HudVideoMenu.Item("Finish editing the HUD", () => HudLayout.Editable = false));
+        menu.Items.Add(Item("Finish editing the HUD", () => HudLayout.Editable = false));
         return menu;
+    }
+
+    /// <summary>A menu entry with its English text translated (own copy: the mobile app has no video menu).</summary>
+    private static MenuItem Item(string header, Action action)
+    {
+        var item = new MenuItem { Header = L.Tr(header) };
+        item.Click += (_, _) => action();
+        return item;
     }
 
     private static MenuItem Radio(string header, bool isChecked, string group, Action action)

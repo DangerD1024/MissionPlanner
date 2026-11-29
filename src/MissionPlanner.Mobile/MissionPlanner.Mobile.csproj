@@ -26,6 +26,7 @@
   <!-- drawn controls and localization from the desktop app, compiled into this assembly -->
   <ItemGroup>
     <Compile Include="..\MissionPlanner.App\Controls\Hud.cs" Link="Shared\Hud.cs" />
+    <Compile Include="..\MissionPlanner.App\Controls\HudEditMenu.cs" Link="Shared\HudEditMenu.cs" />
     <Compile Include="..\MissionPlanner.App\Controls\MapView.cs" Link="Shared\MapView.cs" />
     <Compile Include="..\MissionPlanner.App\Controls\PoiLayer.cs" Link="Shared\PoiLayer.cs" />
     <Compile Include="..\MissionPlanner.App\Controls\FlightData\FlightMapLayers.cs" Link="Shared\FlightMapLayers.cs" />
