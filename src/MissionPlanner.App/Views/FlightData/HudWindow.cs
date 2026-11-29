@@ -40,6 +40,8 @@ public sealed class HudWindow : Window
 
         HudVideoPresenter.Install(host, _hud, AddWindowItems);
         _hud.ItemClicked += (_, item) => vm.OpenHudItem(item);
+        _hud.AllowEditing = true;
+        _hud.OpenValuePicker = () => _ = vm.OpenHudOptionsAsync();
         vm.TelemetryUpdated += OnTelemetry;
         KeyDown += OnKey;
         host.DoubleTapped += (_, _) => ToggleFullScreen();

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using MissionPlanner.App.Core.Services;
 
 namespace MissionPlanner.App.Core.ViewModels;
@@ -35,6 +36,9 @@ public sealed partial class MenuItemViewModel : ObservableObject
     private bool _isVisible = true;
 
     public PageViewModel GetPage() => _page ??= _factory!();
+
+    /// <summary>A new copy of the page, for a window of its own (the menu keeps its own copy).</summary>
+    public PageViewModel CreatePage() => _factory!();
 }
 
 /// <summary>A screen with a left menu, like Mission Planner's Setup and Config screens.</summary>
@@ -97,6 +101,18 @@ public abstract partial class MenuScreenViewModel : PageViewModel
     }
 
     protected void Add(MenuItemViewModel item) => Items.Add(item);
+
+    /// <summary>
+    /// Opens a page in a window of its own (right-click a menu entry), so several pages can be on screen at once,
+    /// e.g. on another monitor. Each window holds its own copy of the page, ticked while it is open.
+    /// </summary>
+    [RelayCommand]
+    private void OpenInWindow(MenuItemViewModel? item)
+    {
+        if (item is not { IsPage: true })
+            return;
+        Services.Windows.Show(item.CreatePage());
+    }
 
     /// <summary>Whether the first page opens by itself when nothing is selected (not on a screen of buttons).</summary>
     protected virtual bool AutoSelectFirst => true;

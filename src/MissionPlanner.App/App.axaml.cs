@@ -76,6 +76,12 @@ public sealed class App : Application
 
             // outputs (TOOLS > Outputs) that were running when the app closed start again
             window.Opened += (_, _) => _services.Outputs.StartRemembered();
+            // the first start asks how voice prompts speak (Kokoro, the computer's voice, or off)
+            window.Opened += (_, _) => DispatcherTimer.RunOnce(() =>
+            {
+                if (Core.ViewModels.FlightData.VoiceSetupViewModel.ShouldAsk)
+                    _ = windows.ShowDialogAsync(new Core.ViewModels.FlightData.VoiceSetupViewModel(_services), 560, 400);
+            }, TimeSpan.FromSeconds(1));
             // a newer release is offered in a banner; the installer closes the app when it starts
             window.Opened += (_, _) => DispatcherTimer.RunOnce(() => _ = _services.Updates.CheckAtStartupAsync(), TimeSpan.FromSeconds(3));
             _services.Updates.ExitRequested += (_, _) => desktop.Shutdown();

@@ -293,6 +293,28 @@ public sealed partial class PlannerSettingsViewModel : PageViewModel
             Services.Themes.Apply(value.Name);
     }
 
+    /// <summary>SETTINGS › HUD: the HUD's elements can be dragged and restyled (also from the HUD's right-click menu).</summary>
+    public bool HudEditable
+    {
+        get => FlightData.HudLayout.Editable;
+        set
+        {
+            if (value == FlightData.HudLayout.Editable)
+                return;
+            FlightData.HudLayout.Editable = value;
+            OnPropertyChanged();
+        }
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private async Task ResetHudLayout()
+    {
+        if (await Services.Dialogs.ConfirmAsync(L.Tr("Reset HUD layout"),
+                L.Tr("Put every HUD element back in its stock place, size and colour, and show the hidden ones? Telemetry values you added stay."),
+                L.Tr("Reset")))
+            FlightData.HudLayout.Reset();
+    }
+
     public PlannerSettingsViewModel(AppServices services)
         : base("App Settings")
     {
@@ -302,6 +324,8 @@ public sealed partial class PlannerSettingsViewModel : PageViewModel
         Themes = services.Themes.Themes;
         _selectedTheme = Themes.FirstOrDefault(t => t.Name == services.Themes.Current) ?? Themes[0];
         PlannerSettings.ApplyStored();
+        // the HUD menu can switch editing too
+        FlightData.HudLayout.Changed += (_, _) => OnPropertyChanged(nameof(HudEditable));
 
         // speech: the same switch as DATA > Actions and the Speech dialog
         services.SpeechSettingsChanged += (_, _) =>

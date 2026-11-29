@@ -104,6 +104,9 @@ public sealed partial class FlightDataView : UserControl
         };
 
         HudControl.ItemClicked += (_, item) => _vm?.OpenHudItem(item);
+        // SETTINGS › HUD › Edit the HUD layout: drag and restyle the elements here
+        HudControl.AllowEditing = true;
+        HudControl.OpenValuePicker = () => _ = _vm?.OpenHudOptionsAsync();
         Chase3D.ContextMenu = new ContextMenu
         {
             Items =

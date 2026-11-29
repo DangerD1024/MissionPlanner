@@ -36,6 +36,16 @@ public class ConnectionBarTests
     }
 
     [TestMethod]
+    public void VehiclesAreNamedAsInMissionPlanner()
+    {
+        // an autopilot by its vehicle type; any other component (a MAVLink lidar, a gimbal) by its component name
+        Assert.AreEqual("20-1 GROUND ROVER", ConnectionViewModel.VehicleLabel(20, 1, MAVLink.MAV_TYPE.GROUND_ROVER));
+        Assert.AreEqual("18-196 OBSTACLE AVOIDANCE", ConnectionViewModel.VehicleLabel(18, 196, MAVLink.MAV_TYPE.GROUND_ROVER));
+        Assert.AreEqual("1-154 GIMBAL", ConnectionViewModel.VehicleLabel(1, 154, MAVLink.MAV_TYPE.GIMBAL));
+        Assert.AreEqual("1-77 USER53", ConnectionViewModel.VehicleLabel(1, 77, MAVLink.MAV_TYPE.GENERIC), "user components by their MAVLink name");
+    }
+
+    [TestMethod]
     public void PlaybackListsTheLogsVehicles()
     {
         var services = FakeUi.Services(out _);

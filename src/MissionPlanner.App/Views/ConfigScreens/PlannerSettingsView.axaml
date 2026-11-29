@@ -113,6 +113,19 @@
         </Grid>
       </Border>
 
+      <!-- HUD layout editor -->
+      <Border Classes="card">
+        <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto">
+          <TextBlock Grid.ColumnSpan="2" Classes="h2" Text="{l:Tr 'HUD'}" Margin="0,0,0,10" />
+          <CheckBox Grid.Row="1" Grid.ColumnSpan="2" IsChecked="{Binding HudEditable}" Content="{l:Tr 'Edit the HUD layout'}" />
+          <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
+            <Button Content="{l:Tr 'Reset HUD layout'}" Command="{Binding ResetHudLayoutCommand}" />
+            <TextBlock Classes="muted" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="560"
+                       Text="{l:Tr 'While editing, drag any element of the HUD (DATA or the HUD window) to move it; right-click one to change its size, colour, opacity or background, or to hide it; right-click anywhere to add elements and telemetry values.'}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
       <!-- connection -->
       <Border Classes="card">
         <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">

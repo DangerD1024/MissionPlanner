@@ -30,12 +30,20 @@ public static class HudOptions
         set => Settings.Instance[CellCountKey] = Math.Clamp(value, 0, 24).ToString(CultureInfo.InvariantCulture);
     }
 
-    /// <summary>CurrentState property names shown on the HUD.</summary>
+    /// <summary>CurrentState property names shown on the HUD: the layout's values (<see cref="HudLayout"/>).</summary>
     public static IReadOnlyList<string> UserItems
     {
-        get => (Settings.Instance[UserItemsKey] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        set => Settings.Instance[UserItemsKey] = string.Join(',', value);
+        get => HudLayout.Values;
+        set
+        {
+            Settings.Instance[UserItemsKey] = string.Join(',', value);
+            HudLayout.SetValues(value);
+        }
     }
+
+    /// <summary>The user items as saved before the HUD had a layout (they become its first values).</summary>
+    internal static IReadOnlyList<string> LegacyUserItems =>
+        (Settings.Instance[UserItemsKey] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>Raised when the options change, so the HUD redraws.</summary>
     public static event EventHandler? Changed;

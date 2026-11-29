@@ -403,13 +403,32 @@ public sealed partial class ConnectionViewModel : ObservableObject
         RefreshVehicles();
     }
 
+    /// <summary>
+    /// "18-1 QUADROTOR" for an autopilot (its vehicle type), "18-196 OBSTACLE AVOIDANCE" for any other
+    /// component (its MAV_COMPONENT name, else its number), as Mission Planner's vehicle list.
+    /// </summary>
+    public static string VehicleLabel(uint sysid, uint compid, MAVLink.MAV_TYPE type)
+    {
+        string name;
+        if (compid == (uint)MAVLink.MAV_COMPONENT.MAV_COMP_ID_AUTOPILOT1)
+            name = type.ToString();
+        else
+        {
+            name = ((MAVLink.MAV_COMPONENT)compid).ToString();
+            if (name.StartsWith("MAV_COMP_ID_", StringComparison.Ordinal))
+                name = name["MAV_COMP_ID_".Length..];
+        }
+
+        return $"{sysid}-{compid} {name.Replace('_', ' ')}";
+    }
+
     /// <summary>Called by the shell's telemetry tick: vehicles appear on the link over time.</summary>
     public void RefreshVehicles()
     {
         var list = State == LinkState.Connected || IsReplaying ? _services.Session.Vehicles : [];
         var options = list
             .Where(m => m.sysid != 0)
-            .Select(m => new VehicleOption((byte)m.sysid, (byte)m.compid, $"{m.sysid}-{m.compid} {m.aptype.ToString().Replace('_', ' ')}"))
+            .Select(m => new VehicleOption((byte)m.sysid, (byte)m.compid, VehicleLabel(m.sysid, m.compid, m.aptype)))
             .ToList();
 
         if (options.SequenceEqual(Vehicles))

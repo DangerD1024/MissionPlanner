@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MissionPlanner.App.Core.ViewModels.FlightData"
+             xmlns:l="using:MissionPlanner.App.Localization"
+             x:Class="MissionPlanner.App.Views.FlightData.VoiceSetupView"
+             x:DataType="vm:VoiceSetupViewModel"
+             Background="{DynamicResource Bg1}">
+
+  <!-- first start: how voice prompts speak -->
+  <StackPanel Margin="24" Spacing="14">
+    <TextBlock Classes="h1" Text="{l:Tr 'Voice prompts'}" />
+    <TextBlock TextWrapping="Wrap"
+               Text="{l:Tr 'Mission Planner can announce flight modes, waypoints, warnings and vehicle messages aloud. How should it speak?'}" />
+
+    <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="14,10"
+            Command="{Binding UseNeuralCommand}">
+      <StackPanel Spacing="3">
+        <TextBlock FontWeight="SemiBold" Text="{l:Tr 'Neural voice Kokoro (recommended)'}" />
+        <TextBlock TextWrapping="Wrap" FontSize="12" Text="{Binding NeuralText}" />
+      </StackPanel>
+    </Button>
+
+    <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="14,10"
+            Command="{Binding UseSystemCommand}">
+      <StackPanel Spacing="3">
+        <TextBlock FontWeight="SemiBold" Text="{l:Tr 'System voice'}" />
+        <TextBlock TextWrapping="Wrap" FontSize="12" Classes="muted"
+                   Text="{l:Tr 'The speech program of the operating system; nothing to download.'}" />
+      </StackPanel>
+    </Button>
+
+    <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="14,10"
+            Command="{Binding LeaveOffCommand}">
+      <TextBlock FontWeight="SemiBold" Text="{l:Tr 'Leave voice prompts off'}" />
+    </Button>
+
+    <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+               Text="{l:Tr 'You can change this any time in SETTINGS › Voice prompts.'}" />
+  </StackPanel>
+</UserControl>
