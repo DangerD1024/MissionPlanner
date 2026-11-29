@@ -133,9 +133,17 @@ public sealed partial class ShellViewModel : ObservableObject
             if (!s.IsConnected)
                 return AppVersion.ProductName;
             var cs = s.Cs;
-            return $"{AppVersion.ProductName} — {cs.firmware} V{cs.version?.ToString(3)}";
+            return $"{AppVersion.ProductName} — {FirmwareName(cs.firmware)} V{cs.version?.ToString(3)}";
         }
     }
+
+    /// <summary>The firmware's name as the vehicle reports it: Mission Planner's enum calls Copter "ArduCopter2".</summary>
+    public static string FirmwareName(MissionPlanner.ArduPilot.Firmwares firmware) => firmware switch
+    {
+        MissionPlanner.ArduPilot.Firmwares.ArduCopter2 => "ArduCopter",
+        MissionPlanner.ArduPilot.Firmwares.AP_Periph => "AP_Periph",
+        _ => firmware.ToString(),
+    };
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsData), nameof(IsPlan), nameof(IsSetup), nameof(IsConfig), nameof(IsSimulation), nameof(IsSettings), nameof(IsTools), nameof(IsHelp))]

@@ -189,7 +189,7 @@ public sealed partial class FullParameterListViewModel : ParamPageViewModel
         SourceText = _offlineFile != null
             ? $"File {_offlineFileName} (not connected)"
             : _all.Count > 0
-                ? $"{Services.Session.Cs.firmware} · system {Services.Session.Vehicle.sysid}"
+                ? $"{ShellViewModel.FirmwareName(Services.Session.Cs.firmware)} · system {Services.Session.Vehicle.sysid}"
                 : "";
         OnPropertyChanged(nameof(AllRows));
         OnPropertyChanged(nameof(IsEmpty));

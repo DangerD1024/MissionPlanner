@@ -46,6 +46,13 @@ public class ConnectionBarTests
     }
 
     [TestMethod]
+    public void TheTitleNamesCopterFirmwareAsTheVehicleDoes()
+    {
+        Assert.AreEqual("ArduCopter", ShellViewModel.FirmwareName(MissionPlanner.ArduPilot.Firmwares.ArduCopter2));
+        Assert.AreEqual("ArduPlane", ShellViewModel.FirmwareName(MissionPlanner.ArduPilot.Firmwares.ArduPlane));
+    }
+
+    [TestMethod]
     public void PlaybackListsTheLogsVehicles()
     {
         var services = FakeUi.Services(out _);
