@@ -150,6 +150,21 @@ public sealed partial class FlightDataView : UserControl
         // keep the HUD at 4:3 of the column width, leaving room for the tabs
         LeftColumn.SizeChanged += (_, e) => SizeHud(e.NewSize);
 
+        // the dividers stay where they were left: this view is built again each time DATA is shown
+        if (SideSplitter.Parent is Grid layout)
+        {
+            layout.ColumnDefinitions[0].Width = new GridLength(DataLayout.LeftWidth);
+            SideSplitter.DragCompleted += (_, _) => DataLayout.LeftWidth = layout.ColumnDefinitions[0].ActualWidth;
+        }
+
+        MapSplitter.DragCompleted += (_, _) =>
+        {
+            var rows = MapArea.RowDefinitions;
+            var total = rows[0].ActualHeight + rows[2].ActualHeight;
+            if (total > 0)
+                DataLayout.MapSplit = rows[0].ActualHeight / total;
+        };
+
         DataContextChanged += (_, _) => Attach(DataContext as FlightDataViewModel);
 
         // while a telemetry log plays: Space pauses, + / - change the speed (not while typing)
@@ -250,9 +265,11 @@ public sealed partial class FlightDataView : UserControl
     {
         var rows = MapArea.RowDefinitions;
         var mode = _vm?.MapView ?? MapViewMode.Map2D;
-        rows[0].Height = mode == MapViewMode.Map3D ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        // both maps: split where the divider was left
+        var split = mode == MapViewMode.Split ? DataLayout.MapSplit : 0.5;
+        rows[0].Height = mode == MapViewMode.Map3D ? new GridLength(0) : new GridLength(split, GridUnitType.Star);
         rows[1].Height = mode == MapViewMode.Split ? new GridLength(4) : new GridLength(0);
-        rows[2].Height = mode == MapViewMode.Map2D ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        rows[2].Height = mode == MapViewMode.Map2D ? new GridLength(0) : new GridLength(1 - split, GridUnitType.Star);
     }
 
     private void SizeHud(Size column)

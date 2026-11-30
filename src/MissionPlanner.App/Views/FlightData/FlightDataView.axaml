@@ -152,7 +152,7 @@
       </Panel>
     </Grid>
 
-    <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource Line}" />
+    <GridSplitter x:Name="SideSplitter" Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource Line}" />
 
     <!-- right: map with its overlays, thin status bar underneath -->
     <Grid Grid.Column="2" RowDefinitions="*,Auto">
