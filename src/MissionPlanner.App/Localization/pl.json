@@ -4320,7 +4320,11 @@
     "Orange": "Pomarańczowy",
     "Red": "Czerwony",
     "Magenta": "Purpurowy",
-    "Black": "Czarny"
+    "Black": "Czarny",
+    "Layout: a 64-byte header (magic, size, stride, frame number, newest slot) and three frame slots; read a slot only while the frame number stays the same.": "Układ: 64-bajtowy nagłówek (magic, rozmiar, stride, numer klatki, najnowszy slot) i trzy sloty klatek; czytaj slot tylko wtedy, gdy numer klatki się nie zmienia.",
+    "Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer maps the file {0} (mmap).": "Surowe klatki BGRA, bez kodowania i sieci: opóźnienie około jednej klatki. Program na tym komputerze mapuje plik {0} (mmap).",
+    "Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer maps the file {0} (mmap); macOS has no /dev/shm, the temp folder is used instead.": "Surowe klatki BGRA, bez kodowania i sieci: opóźnienie około jednej klatki. Program na tym komputerze mapuje plik {0} (mmap); macOS nie ma /dev/shm, więc używany jest folder tymczasowy.",
+    "Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer opens the memory mapping named \"mp-hud\" (OpenFileMapping) or maps the file {0}, which stays in memory.": "Surowe klatki BGRA, bez kodowania i sieci: opóźnienie około jednej klatki. Program na tym komputerze otwiera mapowanie pamięci o nazwie \"mp-hud\" (OpenFileMapping) lub mapuje plik {0}, który pozostaje w pamięci."
   },
   "strings": {
     "'H'": "Tryb lotu 1",

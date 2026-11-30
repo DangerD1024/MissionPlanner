@@ -70,7 +70,7 @@
 
         <CheckBox Margin="0,14,0,0" IsChecked="{Binding ShowOsd}" Content="{l:Tr 'Show the HUD (OSD) over the picture in the stream'}" />
         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
-                   Text="{l:Tr 'Other apps open rtsp://this-computer:port/path (VLC, QGroundControl, OBS, ffplay). UDP sends RTP/H.264 that QGroundControl or a UDP H.264 video source receives.'}" />
+                   Text="{Binding Hint}" />
       </StackPanel>
     </ScrollViewer>
 

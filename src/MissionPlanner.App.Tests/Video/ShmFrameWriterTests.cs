@@ -1,5 +1,6 @@
 using System.IO.MemoryMappedFiles;
 using MissionPlanner.App.Core.Video;
+using ViewModels = MissionPlanner.App.Core.ViewModels;
 
 namespace MissionPlanner.App.Tests.Video;
 
@@ -55,6 +56,40 @@ public class ShmFrameWriterTests
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public void TheDefaultPathCanBeWrittenOnThisSystem()
+    {
+        // Windows and macOS have no /dev/shm: the frames must still have somewhere to go
+        Assert.IsTrue(Directory.Exists(Path.GetDirectoryName(ViewModels.Video.StreamSettings.ShmPath)), ViewModels.Video.StreamSettings.ShmPath);
+        Assert.AreEqual("/dev/shm/mp-hud", ViewModels.Video.StreamSettings.ShmPathFor(true, "/tmp/"));
+        Assert.AreEqual(Path.Combine("tmpdir", "mp-hud"), ViewModels.Video.StreamSettings.ShmPathFor(false, "tmpdir"));
+        if (OperatingSystem.IsWindows())
+            StringAssert.StartsWith(ViewModels.Video.StreamSettings.ShmPath, Path.GetTempPath());
+    }
+
+    [TestMethod]
+    public void WindowsReadersCanOpenTheFramesByName()
+    {
+        if (!OperatingSystem.IsWindows())
+            Assert.Inconclusive("named mappings are Windows only");
+        const int w = 8, h = 4;
+        using var writer = new ShmFrameWriter();
+        try
+        {
+            writer.Write(new byte[w * h * 4], w, h);
+            using var map = MemoryMappedFile.OpenExisting(ShmFrameWriter.MapName, MemoryMappedFileRights.Read);
+            using var view = map.CreateViewAccessor(0, ShmFrameWriter.HeaderBytes, MemoryMappedFileAccess.Read);
+            Assert.AreEqual(ShmFrameWriter.Magic, view.ReadUInt32(0));
+            Assert.AreEqual((uint)w, view.ReadUInt32(8));
+            Assert.AreEqual(1ul, view.ReadUInt64(24));
+            Assert.IsTrue((File.GetAttributes(ViewModels.Video.StreamSettings.ShmPath) & FileAttributes.Temporary) != 0, "kept in memory, not written to disk");
+        }
+        catch (IOException e) when (e.Message.Contains("already exists"))
+        {
+            Assert.Inconclusive("a running Mission Planner is streaming to shared memory");
         }
     }
 }

@@ -36,7 +36,9 @@ public class AutoConnectTests
         if (!OperatingSystem.IsWindows() || !File.Exists(exe) || AutoConnectService.IsListening(5760))
             Assert.Inconclusive("needs the Windows SITL and a free port 5760");
         // a Mission Planner running on this computer with Auto-connect on takes the simulator's one TCP client
-        if (Process.GetProcessesByName("MissionPlanner.App").Length > 0)
+        // (also when started as "dotnet MissionPlanner.App.dll": then only its window title tells)
+        if (Process.GetProcessesByName("MissionPlanner.App").Length > 0
+            || Process.GetProcessesByName("dotnet").Any(p => p.MainWindowTitle.StartsWith("Mission Planner", StringComparison.Ordinal)))
             Assert.Inconclusive("Mission Planner is running here; its auto-connect would take the simulator's connection");
 
         var dir = Path.Combine(TestEnvironment.DataRoot, "sitl-" + Guid.NewGuid().ToString("N"));

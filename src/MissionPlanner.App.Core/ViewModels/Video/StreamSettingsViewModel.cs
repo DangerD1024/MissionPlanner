@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MissionPlanner.App.Core.Localization;
 using MissionPlanner.App.Core.Services;
 using MissionPlanner.App.Core.Video;
 
@@ -57,6 +58,19 @@ public sealed partial class StreamSettingsViewModel : PageViewModel, IDialogPage
         ? "Shared memory raw frames (no GStreamer needed)"
         : _gstMessage;
 
+    /// <summary>How another program receives the stream: a network address, or (shared memory) this system's own way in.</summary>
+    public string Hint => Mode.Value != StreamMode.Shm
+        ? L.Tr("Other apps open rtsp://this-computer:port/path (VLC, QGroundControl, OBS, ffplay). UDP sends RTP/H.264 that QGroundControl or a UDP H.264 video source receives.")
+        : ShmHint(OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux", StreamSettings.ShmPath);
+
+    /// <summary>The shared-memory explanation for one system ("windows", "macos", "linux").</summary>
+    public static string ShmHint(string os, string path) => os switch
+    {
+        "windows" => L.Format("Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer opens the memory mapping named \"mp-hud\" (OpenFileMapping) or maps the file {0}, which stays in memory.", path),
+        "macos" => L.Format("Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer maps the file {0} (mmap); macOS has no /dev/shm, the temp folder is used instead.", path),
+        _ => L.Format("Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer maps the file {0} (mmap).", path),
+    } + " " + L.Tr("Layout: a 64-byte header (magic, size, stride, frame number, newest slot) and three frame slots; read a slot only while the frame number stays the same.");
+
     public bool IsAvailable => Mode.Value == StreamMode.Shm || _gstAvailable;
 
     private readonly bool _gstAvailable;
@@ -66,6 +80,7 @@ public sealed partial class StreamSettingsViewModel : PageViewModel, IDialogPage
     {
         OnPropertyChanged(nameof(IsAvailable));
         OnPropertyChanged(nameof(Availability));
+        OnPropertyChanged(nameof(Hint));
     }
 
     [ObservableProperty]

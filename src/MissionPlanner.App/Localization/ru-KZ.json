@@ -4364,7 +4364,11 @@
     "Red": "Красный",
     "Magenta": "Пурпурный",
     "Black": "Чёрный",
-    "Setup": "Конфигурация"
+    "Setup": "Конфигурация",
+    "Layout: a 64-byte header (magic, size, stride, frame number, newest slot) and three frame slots; read a slot only while the frame number stays the same.": "Структура: 64-байтовый заголовок (magic, размер, stride, номер кадра, новейший слот) и три слота кадров; читайте слот, только пока номер кадра не меняется.",
+    "Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer maps the file {0} (mmap).": "Сырые кадры BGRA, без кодирования и сети: задержка около одного кадра. Программа на этом компьютере отображает файл {0} (mmap).",
+    "Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer maps the file {0} (mmap); macOS has no /dev/shm, the temp folder is used instead.": "Сырые кадры BGRA, без кодирования и сети: задержка около одного кадра. Программа на этом компьютере отображает файл {0} (mmap); в macOS нет /dev/shm, поэтому используется временная папка.",
+    "Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer opens the memory mapping named \"mp-hud\" (OpenFileMapping) or maps the file {0}, which stays in memory.": "Сырые кадры BGRA, без кодирования и сети: задержка около одного кадра. Программа на этом компьютере открывает отображение памяти с именем \"mp-hud\" (OpenFileMapping) или отображает файл {0}, который остаётся в памяти."
   },
   "strings": {
     "'Plus'": "«Плюс»",

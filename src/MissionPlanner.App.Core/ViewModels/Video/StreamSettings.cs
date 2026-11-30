@@ -14,7 +14,7 @@ public enum StreamMode
 
     Both,
 
-    /// <summary>Raw BGRA frames in /dev/shm for a tracker on the same machine: no encoder,
+    /// <summary>Raw BGRA frames in shared memory (/dev/shm/mp-hud; the temp folder on Windows and macOS) for a tracker on the same machine: no encoder,
     /// no decoder, no network — one frame of latency. Not usable across machines.</summary>
     Shm,
 
@@ -64,8 +64,15 @@ public sealed partial class StreamSettings
     public bool UsesUdp => Mode is StreamMode.UdpPush or StreamMode.Both;
     public bool UsesShm => Mode is StreamMode.Shm;
 
-    /// <summary>Where <see cref="StreamMode.Shm"/> publishes raw frames (seqlock header + 3 slots).</summary>
-    public const string ShmPath = "/dev/shm/mp-hud";
+    /// <summary>
+    /// Where <see cref="StreamMode.Shm"/> publishes raw frames (seqlock header + 3 slots): /dev/shm/mp-hud on
+    /// Linux; Windows and macOS have no /dev/shm, so the same file goes in the temp folder (a mapped file there
+    /// stays in the page cache; the reader opens and maps it the same way).
+    /// </summary>
+    public static string ShmPath { get; } = ShmPathFor(OperatingSystem.IsLinux() && Directory.Exists("/dev/shm"), Path.GetTempPath());
+
+    public static string ShmPathFor(bool devShm, string tempFolder) =>
+        devShm ? "/dev/shm/mp-hud" : Path.Combine(tempFolder, "mp-hud");
 
     public StreamSettings Clone() => (StreamSettings)MemberwiseClone();
 

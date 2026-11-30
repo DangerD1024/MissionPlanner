@@ -4,7 +4,7 @@ using MissionPlanner.App.Core.ViewModels.Video;
 namespace MissionPlanner.App.Core.Video;
 
 /// <summary>
-/// Publishes raw BGRA HUD frames into a /dev/shm file for a same-machine consumer
+/// Publishes raw BGRA HUD frames into a shared-memory file (<see cref="StreamSettings.ShmPath"/>) for a same-machine consumer
 /// (VOT_C CAM=SHM): no encoder, no decoder, no network — one frame of latency.
 /// Seqlock over three slots: the writer fills the next slot, then publishes slot and
 /// seq; a reader copies a slot and accepts it only if seq did not change during the
@@ -17,6 +17,9 @@ public sealed class ShmFrameWriter : IDisposable
     public const uint Magic = 0x4D504855;
     public const int HeaderBytes = 64;
     public const int Slots = 3;
+
+    /// <summary>Windows: the mapping's name, for readers that open it by name rather than by file.</summary>
+    public const string MapName = "mp-hud";
 
     private MemoryMappedFile? _file;
     private MemoryMappedViewAccessor? _view;
@@ -42,7 +45,18 @@ public sealed class ShmFrameWriter : IDisposable
             // shared, so a reader in another process can open the file while it is written (Windows locks it otherwise)
             var stream = new FileStream(_path, FileMode.OpenOrCreate, FileAccess.ReadWrite,
                 FileShare.ReadWrite | FileShare.Delete);
-            _file = MemoryMappedFile.CreateFromFile(stream, null, HeaderBytes + Slots * frameBytes,
+            string? mapName = null;
+            if (OperatingSystem.IsWindows())
+            {
+                // temporary: the cache manager keeps the pages in memory instead of writing frames to disk;
+                // the name lets a reader use OpenFileMapping("mp-hud") as well as the file path
+                try { File.SetAttributes(_path, File.GetAttributes(_path) | FileAttributes.Temporary); }
+                catch (IOException) { }
+                if (_path == StreamSettings.ShmPath)
+                    mapName = MapName;
+            }
+
+            _file = MemoryMappedFile.CreateFromFile(stream, mapName, HeaderBytes + Slots * frameBytes,
                 MemoryMappedFileAccess.ReadWrite, HandleInheritability.None, leaveOpen: false);
             _view = _file.CreateViewAccessor(0, HeaderBytes + Slots * frameBytes);
             _width = width;

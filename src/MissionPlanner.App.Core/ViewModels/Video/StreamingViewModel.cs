@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
@@ -211,7 +211,9 @@ public sealed partial class StreamingViewModel : ObservableObject, IDisposable
     public static IReadOnlyList<string> BuildUrls(StreamSettings s, int rtspPort, IEnumerable<string> addresses)
     {
         if (s.UsesShm)
-            return [$"shm://{StreamSettings.ShmPath} (raw BGRA, same machine only)"];
+            return OperatingSystem.IsWindows()
+                ? [$"shm://{StreamSettings.ShmPath} (raw BGRA, same machine only; mapping name \"{ShmFrameWriter.MapName}\")"]
+                : [$"shm://{StreamSettings.ShmPath} (raw BGRA, same machine only)"];
         var urls = new List<string>();
         if (s.UsesRtsp)
         {
