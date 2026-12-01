@@ -16,7 +16,10 @@ public static class SpeechOptions
     public const string ArmedOnlyKey = "speech_armed_only";
 
     public static readonly (string Enabled, string Text, string Default) Waypoint = ("speechwaypointenabled", "speechwaypoint", "Heading to Waypoint {wpn}");
-    public static readonly (string Enabled, string Text, string Default) Mode = ("speechmodeenabled", "speechmode", "Mode changed to {mode}");
+    public static readonly (string Enabled, string Text, string Default) Mode = ("speechmodeenabled", "speechmode", "{mode} flight mode");
+
+    /// <summary>The mode text before "{mode} flight mode"; a saved copy of it is replaced (see <see cref="UpgradeModeText"/>).</summary>
+    public const string OldModeDefault = "Mode changed to {mode}";
     public static readonly (string Enabled, string Text, string Default) Custom = ("speechcustomenabled", "speechcustom", "Heading to Waypoint {wpn}, altitude is {alt}, Ground speed is {gsp} ");
     public static readonly (string Enabled, string Text, string Default) Battery = ("speechbatteryenabled", "speechbattery", "WARNING, Battery at {batv} Volt, {batp} percent");
     public static readonly (string Enabled, string Text, string Default) Altitude = ("speechaltenabled", "speechalt", "WARNING, low altitude {alt}");
@@ -37,6 +40,16 @@ public static class SpeechOptions
     public const string LinkLostKey = "next_speechlinklost";
 
     public static bool Enabled => Settings.Instance.GetBoolean(EnableKey);
+
+    /// <summary>
+    /// The library speaks the saved mode text as it is, so a saved old default becomes the new one;
+    /// a text the user wrote is kept. Saved with the next settings write.
+    /// </summary>
+    public static void UpgradeModeText()
+    {
+        if (string.Equals(Settings.Instance[Mode.Text]?.Trim(), OldModeDefault, StringComparison.OrdinalIgnoreCase))
+            Settings.Instance[Mode.Text] = Mode.Default;
+    }
 
     /// <summary>Status texts at or above this MAV_SEVERITY are spoken; the library reads the key itself.</summary>
     public const string SeverityKey = "severity";
@@ -217,6 +230,7 @@ public static class AppSpeech
     {
         lock (Gate)
         {
+            SpeechOptions.UpgradeModeText();
             Engine.speechEnable = SpeechOptions.Enabled;
             MAVLinkInterface.Speech = Engine;
             CurrentState.Speech = Engine;

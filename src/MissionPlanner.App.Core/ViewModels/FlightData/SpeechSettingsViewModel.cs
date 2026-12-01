@@ -21,6 +21,7 @@ public sealed partial class SpeechSettingsViewModel : PageViewModel, IDialogPage
 
         _waypoint = SpeechOptions.On(SpeechOptions.Waypoint.Enabled);
         _waypointText = SpeechOptions.Text(SpeechOptions.Waypoint.Text, SpeechOptions.Waypoint.Default);
+        SpeechOptions.UpgradeModeText();
         _mode = SpeechOptions.On(SpeechOptions.Mode.Enabled);
         _modeText = SpeechOptions.Text(SpeechOptions.Mode.Text, SpeechOptions.Mode.Default);
         _armDisarm = SpeechOptions.On(SpeechOptions.Arm.Enabled);

@@ -69,6 +69,11 @@ public class SpeechTests
         Assert.AreEqual("WARNING, low altitude 5 meters", SpeechBackend.Normalize("WARNING, low altitude 5m"));
         Assert.AreEqual("Mode q Hover", SpeechBackend.Normalize("Mode QHover"));
         Assert.AreEqual("quick", SpeechBackend.Normalize("quick"));
+        Assert.AreEqual("Fly By Wire, A flight mode", SpeechBackend.Normalize("FBWA flight mode"));
+        Assert.AreEqual("Fly By Wire, B flight mode", SpeechBackend.Normalize("FBWB flight mode"));
+        Assert.AreEqual("Return to launch flight mode", SpeechBackend.Normalize("RTL flight mode"));
+        Assert.AreEqual("Loiter flight mode", SpeechBackend.Normalize("Loiter flight mode"));
+        Assert.AreEqual("SMART_RTL flight mode", SpeechBackend.Normalize("SMART_RTL flight mode"), "only the mode named RTL");
     }
 
     [TestMethod]

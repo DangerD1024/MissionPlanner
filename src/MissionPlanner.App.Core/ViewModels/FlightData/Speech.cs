@@ -148,9 +148,14 @@ public static class SpeechBackend
         return null;
     }
 
-    /// <summary>Mission Planner's pronunciation fixes ("PreArm" → "Pre Arm", "12m" → "12 meters", "QHover" → "Q Hover").</summary>
+    /// <summary>
+    /// Mission Planner's pronunciation fixes ("PreArm" → "Pre Arm", "12m" → "12 meters", "QHover" → "Q Hover"),
+    /// and the flight modes said in full: "FBWA" → "Fly By Wire, A", "RTL" → "Return to launch".
+    /// </summary>
     public static string Normalize(string text)
     {
+        text = Regex.Replace(text, @"\bFBW([AB])\b", m => "Fly By Wire, " + m.Groups[1].Value.ToUpperInvariant(), RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"\bRTL\b", "Return to launch", RegexOptions.IgnoreCase);
         text = Regex.Replace(text, @"\bPreArm\b", "Pre Arm", RegexOptions.IgnoreCase);
         text = Regex.Replace(text, @"\bdist\b", "distance", RegexOptions.IgnoreCase);
         text = Regex.Replace(text, @"\bNAV\b", "Navigation", RegexOptions.IgnoreCase);
