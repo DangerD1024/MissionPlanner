@@ -3,6 +3,7 @@
              xmlns:vm="using:MissionPlanner.App.Core.ViewModels.Mobile"
              xmlns:su="using:MissionPlanner.App.Core.ViewModels.SetupScreens"
              xmlns:fd="using:MissionPlanner.App.Core.ViewModels.FlightData"
+             xmlns:cs="using:MissionPlanner.App.Core.ViewModels.ConfigScreens"
              xmlns:mc="using:MissionPlanner.Mobile.Controls"
              xmlns:v="using:MissionPlanner.Mobile.Views"
              xmlns:sv="using:MissionPlanner.Mobile.Views.Setup"
@@ -66,6 +67,10 @@
         <DataTemplate x:DataType="su:BatteryMonitorViewModel"><sv:BatteryPage /></DataTemplate>
         <DataTemplate x:DataType="su:FrameTypeViewModel"><sv:FramePage /></DataTemplate>
         <DataTemplate x:DataType="su:MotorTestViewModel"><sv:MotorTestPage /></DataTemplate>
+        <DataTemplate x:DataType="su:ServoOutputViewModel"><sv:MotorSetupPage /></DataTemplate>
+        <DataTemplate x:DataType="cs:ExtendedTuningViewModel"><sv:TuningPage /></DataTemplate>
+        <DataTemplate x:DataType="su:OsdViewModel"><sv:OsdPage /></DataTemplate>
+        <DataTemplate x:DataType="cs:MavFtpViewModel"><sv:MavFtpPage /></DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
   </Grid>

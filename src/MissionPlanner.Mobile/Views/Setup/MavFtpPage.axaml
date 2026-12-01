@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MissionPlanner.App.Core.ViewModels.ConfigScreens"
+             xmlns:mc="using:MissionPlanner.Mobile.Controls"
+             xmlns:l="using:MissionPlanner.App.Localization"
+             x:Class="MissionPlanner.Mobile.Views.Setup.MavFtpPage"
+             x:DataType="vm:MavFtpViewModel">
+  <!-- the vehicle's files over MAVLink: tap a folder to open it, tap files to select them -->
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="12,10" MaxWidth="820">
+    <Grid ColumnDefinitions="Auto,*,Auto">
+      <Button Classes="fab" Background="{StaticResource Surface2}" Command="{Binding UpCommand}">
+        <mc:Icon Data="{StaticResource IcChevronUp}" />
+      </Button>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0">
+        <TextBlock Text="{Binding CurrentPath}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+        <TextBlock Classes="muted" FontSize="12" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <Button Grid.Column="2" Classes="fab" Background="{StaticResource Surface2}" Command="{Binding RefreshCommand}">
+        <mc:Icon Data="{StaticResource IcRefresh}" />
+      </Button>
+    </Grid>
+
+    <Border Grid.Row="1" Classes="card" Background="{StaticResource BadDim}" Padding="12,8" Margin="0,8,0,0" IsVisible="{Binding HasError}">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{l:TrBind {Binding Error}}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="flat" Width="44" Padding="0" Command="{Binding DismissErrorCommand}">
+          <mc:Icon Data="{StaticResource IcClose}" Width="18" Height="18" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <Panel Grid.Row="2" Margin="0,8">
+      <ListBox x:Name="Files" Background="Transparent" ItemsSource="{Binding Entries}" SelectionMode="Multiple,Toggle">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:FtpEntry">
+            <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,0" MinHeight="48">
+              <mc:Icon Data="{StaticResource IcFolder}" Width="22" Height="22" Stroke="{StaticResource Warn}" IsVisible="{Binding IsDirectory}" />
+              <mc:Icon Data="{StaticResource IcFile}" Width="22" Height="22" Stroke="{StaticResource Accent}" IsVisible="{Binding !IsDirectory}" />
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0">
+                <TextBlock Text="{Binding Name}" FontSize="15" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="muted" FontSize="11" Text="{Binding ModifiedText}"
+                           IsVisible="{Binding ModifiedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+              <TextBlock Grid.Column="2" Classes="muted" FontSize="13" Text="{Binding SizeText}" VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="24"
+                 Text="{l:Tr 'Tap a folder to open it; tap files to select them, then Download, Rename or Delete.'}" IsHitTestVisible="False"
+                 IsVisible="{Binding !Entries.Count}" />
+    </Panel>
+
+    <StackPanel Grid.Row="3" Spacing="4">
+      <ProgressBar Height="5" MinHeight="5" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}"
+                   IsIndeterminate="{Binding IsProgressIndeterminate}" IsVisible="{Binding IsBusy}" />
+      <TextBlock Text="{l:TrBind {Binding Status}}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="4" Spacing="6" Margin="0,6,0,0">
+      <Grid ColumnDefinitions="*,6,*,6,*">
+        <Button Classes="primary" HorizontalAlignment="Stretch" Padding="4,0" Content="{l:Tr 'Download'}" Command="{Binding DownloadCommand}" />
+        <Button Grid.Column="2" HorizontalAlignment="Stretch" Padding="4,0" Content="{l:Tr 'Upload'}" Command="{Binding UploadCommand}" />
+        <Button Grid.Column="4" HorizontalAlignment="Stretch" Padding="4,0" Content="{l:Tr 'New folder'}" Command="{Binding NewFolderCommand}" />
+      </Grid>
+      <Grid ColumnDefinitions="*,6,*,6,*">
+        <Button HorizontalAlignment="Stretch" Padding="4,0" Content="{l:Tr 'Rename'}" Command="{Binding RenameCommand}" />
+        <Button Grid.Column="2" Classes="danger" HorizontalAlignment="Stretch" Padding="4,0" Content="{l:Tr 'Delete'}" Command="{Binding DeleteCommand}" />
+        <Button Grid.Column="4" HorizontalAlignment="Stretch" Padding="4,0" Content="{l:Tr 'Cancel'}" Command="{Binding CancelCommand}" />
+      </Grid>
+    </StackPanel>
+  </Grid>
+</UserControl>

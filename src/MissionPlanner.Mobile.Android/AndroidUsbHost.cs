@@ -17,6 +17,7 @@ public sealed class AndroidUsbHost : IUsbHost
     private readonly string _permissionAction;
     private readonly object _gate = new();
     private readonly Dictionary<string, TaskCompletionSource<bool>> _pending = new();
+    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(AndroidUsbHost));
 
     public AndroidUsbHost(Context context)
     {
@@ -78,6 +79,8 @@ public sealed class AndroidUsbHost : IUsbHost
         if (Find(device) is not { } d || !_manager.HasPermission(d))
             return null;
         var connection = _manager.OpenDevice(d);
+        if (connection == null)
+            Log.Warn($"USB {d.DeviceName}: the system did not open the device");
         return connection == null ? null : new Connection(d, connection);
     }
 
@@ -134,6 +137,7 @@ public sealed class AndroidUsbHost : IUsbHost
             var device = (UsbDevice?)intent.GetParcelableExtra(UsbManager.ExtraDevice);
 #pragma warning restore CA1422
             var granted = intent.GetBooleanExtra(UsbManager.ExtraPermissionGranted, false);
+            Log.Info($"USB permission answer for {device?.DeviceName ?? "?"}: {granted}");
             List<TaskCompletionSource<bool>> answered;
             lock (_gate)
             {
@@ -148,6 +152,8 @@ public sealed class AndroidUsbHost : IUsbHost
             return;
         }
 
+        Log.Info($"USB {(intent.Action == UsbManager.ActionUsbDeviceAttached ? "attached" : "detached")}; now plugged in: " +
+                 string.Join(", ", Devices().Select(d => $"{d.Name} {d.VendorId:x4}:{d.ProductId:x4} {d.Product}")));
         NotifyChanged();
     }
 
@@ -175,7 +181,10 @@ public sealed class AndroidUsbHost : IUsbHost
                 if (iface.Id != number || iface.AlternateSetting != 0)
                     continue;
                 if (!connection.ClaimInterface(iface, true))
+                {
+                    Log.Warn($"USB {device.DeviceName}: interface {number} could not be claimed");
                     return false;
+                }
                 _claimed.Add(iface);
                 for (var e = 0; e < iface.EndpointCount; e++)
                 {

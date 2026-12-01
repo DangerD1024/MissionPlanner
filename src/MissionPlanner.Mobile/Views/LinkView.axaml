@@ -101,6 +101,8 @@
           <Button Classes="primary" HorizontalAlignment="Stretch" Height="54" FontSize="17"
                   Content="{l:TrBind {Binding ButtonText}}" Command="{Binding ToggleCommand}" />
           <CheckBox IsChecked="{Binding AutoConnect}" Content="{l:Tr 'Connect to the last link when the app starts'}" FontSize="14" />
+          <CheckBox IsChecked="{Binding AutoConnectUsb}" IsVisible="{Binding HasUsb}" FontSize="14"
+                    Content="{l:Tr 'Connect when a USB radio or flight controller is plugged in'}" />
         </StackPanel>
       </Border>
 
@@ -148,6 +150,34 @@
           </ListBox>
           <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
                      Text="{l:Tr 'Auto follows the phone; Portrait or Landscape keeps the screen one way.'}" />
+        </StackPanel>
+      </Border>
+
+      <!-- the app itself: version, update, log -->
+      <Border Classes="card" IsVisible="{Binding ShowAppCard}">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="label" Text="{l:Tr 'APP'}" />
+          <TextBlock Text="{Binding VersionText}" />
+          <StackPanel Spacing="8" IsVisible="{Binding CanUpdate}">
+            <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="{l:TrBind {Binding Updates.StatusText}}"
+                       IsVisible="{Binding Updates.StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <ProgressBar Value="{Binding Updates.DownloadPercent}" Maximum="100" Height="4" MinHeight="4"
+                         IsVisible="{Binding Updates.IsDownloading}" />
+            <Button HorizontalAlignment="Stretch" Content="{l:Tr 'Cancel download'}" Command="{Binding Updates.CancelDownloadCommand}"
+                    IsVisible="{Binding Updates.IsDownloading}" />
+            <Button Classes="primary" HorizontalAlignment="Stretch" Content="{l:Tr 'Install now'}" Command="{Binding Updates.InstallCommand}"
+                    IsVisible="{Binding Updates.IsDownloaded}" />
+            <Button HorizontalAlignment="Stretch" Content="{l:Tr 'Check for updates'}" Command="{Binding CheckUpdateCommand}"
+                    IsVisible="{Binding !Updates.IsDownloading}" />
+            <CheckBox IsChecked="{Binding Updates.CheckAtStartup}" Content="{l:Tr 'Check for updates when the app starts'}" FontSize="14" />
+          </StackPanel>
+          <StackPanel Spacing="6" IsVisible="{Binding CanSendLog}">
+            <Button HorizontalAlignment="Stretch" Content="{l:Tr 'Send log'}" Command="{Binding SendLogCommand}" />
+            <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                       Text="{l:Tr 'Shares the log file of the app (connections, errors) through mail or a messenger, to help find a problem. It holds no passwords.'}" />
+            <TextBlock Text="{l:TrBind {Binding LogStatus}}" Foreground="{StaticResource Bad}" TextWrapping="Wrap"
+                       IsVisible="{Binding LogStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
         </StackPanel>
       </Border>
 

@@ -1,0 +1,111 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MissionPlanner.App.Core.ViewModels.ConfigScreens"
+             xmlns:l="using:MissionPlanner.App.Localization"
+             x:Class="MissionPlanner.Mobile.Views.Setup.TuningPage"
+             x:DataType="vm:TuningPageViewModel">
+  <!-- Extended Tuning (the PIDs): Mission Planner's cards one under another; edits are marked and sent with Write -->
+  <Grid RowDefinitions="*,Auto">
+    <Panel>
+      <ScrollViewer IsVisible="{Binding HasCards}">
+        <StackPanel Margin="12" Spacing="12" MaxWidth="760">
+          <TextBlock Classes="muted" FontSize="12" Text="{Binding VehicleText}" />
+          <CheckBox Content="{l:Tr 'Lock Pitch and Roll Values'}" IsVisible="{Binding CanLockRollPitch}" IsChecked="{Binding LockRollPitch}" />
+          <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TuningRowItem">
+                <ItemsControl ItemsSource="{Binding Cells}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TuningCellItem">
+                      <ItemsControl ItemsSource="{Binding Groups}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:TuningGroupItem">
+                            <Border Classes="card" Margin="0,0,0,12" Padding="14,12">
+                              <StackPanel>
+                                <TextBlock Text="{l:TrBind {Binding Title}}" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Margin="0,0,0,6" TextWrapping="Wrap" />
+                                <ItemsControl ItemsSource="{Binding Items}">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:TuningParamItem">
+                                      <Border Classes="prow" Classes.changed="{Binding Editor.IsModified}" Padding="8,4" Margin="-8,1" CornerRadius="8">
+                                        <StackPanel>
+                                          <Grid ColumnDefinitions="*,150">
+                                            <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                              <TextBlock Text="{l:TrBind {Binding Label}}" FontSize="14" TextWrapping="Wrap" />
+                                              <TextBlock Classes="muted" FontSize="10.5">
+                                                <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding UnitsText, Mode=OneWay}" />
+                                              </TextBlock>
+                                            </StackPanel>
+                                            <Panel Grid.Column="1" IsEnabled="{Binding Editor.IsEditable}">
+                                              <NumericUpDown IsVisible="{Binding Editor.IsNumber}" Value="{Binding Editor.NumericValue}"
+                                                             Minimum="{Binding Editor.Minimum}" Maximum="{Binding Editor.Maximum}"
+                                                             Increment="{Binding Editor.Increment}" FormatString="0.#######"
+                                                             MinHeight="44" FontSize="15" TextInputOptions.ContentType="Number" />
+                                              <ComboBox IsVisible="{Binding Editor.IsOptions}" ItemsSource="{Binding Editor.Options}"
+                                                        SelectedItem="{Binding Editor.SelectedOption}" MinHeight="44" MaxDropDownHeight="360" />
+                                              <Button IsVisible="{Binding Editor.IsBitmask}" HorizontalAlignment="Stretch" MinHeight="44" Padding="10,0"
+                                                      Content="{Binding Editor.ValueText}" FontWeight="Normal">
+                                                <Button.Flyout>
+                                                  <Flyout Placement="Bottom">
+                                                    <ScrollViewer MaxHeight="420" MinWidth="260">
+                                                      <ItemsControl ItemsSource="{Binding Editor.Bits}">
+                                                        <ItemsControl.ItemTemplate>
+                                                          <DataTemplate x:DataType="vm:BitOption">
+                                                            <CheckBox IsChecked="{Binding IsChecked}" Content="{l:TrBind {Binding Label}}" MinHeight="40" />
+                                                          </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                      </ItemsControl>
+                                                    </ScrollViewer>
+                                                  </Flyout>
+                                                </Button.Flyout>
+                                              </Button>
+                                            </Panel>
+                                          </Grid>
+                                          <TextBlock Text="{Binding ChangeNote, StringFormat='Change in 4.7: {0}'}" IsVisible="{Binding HasChangeNote}"
+                                                     Foreground="{StaticResource Warn}" FontSize="11" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                      </Border>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" TextWrapping="Wrap" MaxWidth="420" Margin="24"
+                 TextAlignment="Center" Text="{l:TrBind {Binding EmptyText}}" IsVisible="{Binding IsEmpty}" />
+    </Panel>
+
+    <!-- write / refresh -->
+    <Border Grid.Row="1" Background="{StaticResource Surface}" Padding="12,8" IsVisible="{Binding HasCards}">
+      <StackPanel Spacing="6" MaxWidth="760">
+        <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" IsVisible="{Binding IsBusy}" />
+        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{l:TrBind {Binding StatusText}}"
+                   IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <Grid ColumnDefinitions="*,8,Auto">
+          <Button Classes="primary" HorizontalAlignment="Stretch" Command="{Binding WriteCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="{l:Tr 'Write Params'}" Foreground="#06121F" />
+              <TextBlock Text="{Binding PendingText}" Foreground="#06121F" FontWeight="Normal" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="2" Content="{l:Tr 'Refresh'}" Command="{Binding RefreshScreenCommand}" />
+        </Grid>
+      </StackPanel>
+    </Border>
+  </Grid>
+
+  <UserControl.Styles>
+    <Style Selector="Border.prow.changed">
+      <Setter Property="Background" Value="{StaticResource AccentDim}" />
+    </Style>
+  </UserControl.Styles>
+</UserControl>

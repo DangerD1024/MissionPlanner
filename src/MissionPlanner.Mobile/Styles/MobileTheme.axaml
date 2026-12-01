@@ -63,6 +63,12 @@
       <StreamGeometry x:Key="IcShield">M12,3 L19,6 L19,11 C19,15.5 16,19 12,21 C8,19 5,15.5 5,11 L5,6 Z M9,12 L11,14 L15,10</StreamGeometry>
       <StreamGeometry x:Key="IcFrame">M6,6 L18,18 M18,6 L6,18 M3.5,6 A2.5,2.5 0 1 0 8.5,6 A2.5,2.5 0 1 0 3.5,6 M15.5,6 A2.5,2.5 0 1 0 20.5,6 A2.5,2.5 0 1 0 15.5,6 M3.5,18 A2.5,2.5 0 1 0 8.5,18 A2.5,2.5 0 1 0 3.5,18 M15.5,18 A2.5,2.5 0 1 0 20.5,18 A2.5,2.5 0 1 0 15.5,18</StreamGeometry>
       <StreamGeometry x:Key="IcMotor">M9,12 A3,3 0 1 0 15,12 A3,3 0 1 0 9,12 M12,9 C10,5 10,3 12,3 C14,3 14,5 12,9 M15,12 C19,10 21,10 21,12 C21,14 19,14 15,12 M12,15 C14,19 14,21 12,21 C10,21 10,19 12,15 M9,12 C5,14 3,14 3,12 C3,10 5,10 9,12</StreamGeometry>
+      <StreamGeometry x:Key="IcMore">M5,12 A1,1 0 1 0 7,12 A1,1 0 1 0 5,12 M11,12 A1,1 0 1 0 13,12 A1,1 0 1 0 11,12 M17,12 A1,1 0 1 0 19,12 A1,1 0 1 0 17,12</StreamGeometry>
+      <StreamGeometry x:Key="IcFolder">M3,7 L3,19 L21,19 L21,9 L12,9 L10,6 L3,6 Z</StreamGeometry>
+      <StreamGeometry x:Key="IcFile">M6,3 L14,3 L18,7 L18,21 L6,21 Z M14,3 L14,7 L18,7</StreamGeometry>
+      <StreamGeometry x:Key="IcTune">M4,7 L20,7 M4,12 L20,12 M4,17 L20,17 M8,5 L8,9 M16,10 L16,14 M11,15 L11,19</StreamGeometry>
+      <StreamGeometry x:Key="IcStar">M12,3.5 L14.6,9 L20.5,9.7 L16.1,13.8 L17.3,19.7 L12,16.8 L6.7,19.7 L7.9,13.8 L3.5,9.7 L9.4,9 Z</StreamGeometry>
+      <StreamGeometry x:Key="IcOsd">M3,5 L21,5 L21,17 L3,17 Z M9,21 L15,21 M12,17 L12,21 M6,8 L10,8 M14,8 L18,8 M6,14 L9,14 M15,14 L18,14</StreamGeometry>
       <StreamGeometry x:Key="IcBack">M15,5 L8,12 L15,19</StreamGeometry>
       <StreamGeometry x:Key="IcChevronRight">M9,6 L15,12 L9,18</StreamGeometry>
       <StreamGeometry x:Key="IcTarget">M4,12 A8,8 0 1 0 20,12 A8,8 0 1 0 4,12 M9,12 A3,3 0 1 0 15,12 A3,3 0 1 0 9,12</StreamGeometry>
@@ -209,6 +215,34 @@
 
   <Style Selector="ListBoxItem">
     <Setter Property="Padding" Value="0" />
+  </Style>
+
+  <!-- number boxes: finger-sized, the number in the middle of the box -->
+  <Style Selector="NumericUpDown">
+    <Setter Property="MinHeight" Value="48" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="12,0,6,0" />
+  </Style>
+  <Style Selector="NumericUpDown /template/ TextBox#PART_TextBox">
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+
+  <!-- dropdowns: finger-sized, the chosen text in the middle of the box (the desktop padding assumes 32 px) -->
+  <Style Selector="ComboBox">
+    <Setter Property="MinHeight" Value="48" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="12,0,0,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ComboBoxItem">
+    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
   <!-- drawn controls keep their geometry unmirrored in right-to-left languages -->

@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MissionPlanner.App.Core.Params;
 using MissionPlanner.App.Core.Services;
+using MissionPlanner.App.Core.ViewModels.ConfigScreens;
 
 namespace MissionPlanner.App.Core.ViewModels.Mobile;
 
@@ -33,6 +34,8 @@ public sealed record MobileParam(string Name, double Value, ParamMeta? Meta)
 /// <summary>
 /// Parameters on a phone: a search box over the full list, tap one to edit it in a sheet
 /// (choices for enumerations, the range and units otherwise), written straight to the vehicle.
+/// The menu saves every parameter to a .param file, loads or compares one (as Mission Planner's
+/// Full Parameter List does) and restarts the autopilot.
 /// </summary>
 public sealed partial class MobileParamsViewModel : ObservableObject
 {
@@ -49,6 +52,64 @@ public sealed partial class MobileParamsViewModel : ObservableObject
         Reload();
     }
 
+    /// <summary>The user's own short list (User Params on the desktop, the same setting).</summary>
+    private List<string> _user = UserParamList.Load();
+
+    /// <summary>Only the user's list, in its order.</summary>
+    [ObservableProperty]
+    private bool _userOnly;
+
+    partial void OnUserOnlyChanged(bool value) => ApplyFilter();
+
+    public bool EditingIsInUserList => Editing != null && _user.Contains(Editing.Name, StringComparer.Ordinal);
+
+    public string UserToggleText => EditingIsInUserList ? "Remove from my list" : "Add to my list";
+
+    /// <summary>Adds the parameter being edited to the user's list, or takes it out.</summary>
+    [RelayCommand]
+    private void ToggleUser()
+    {
+        if (Editing is not { } p)
+            return;
+        if (!_user.Remove(p.Name))
+            _user.Add(p.Name);
+        UserParamList.Save(_user);
+        OnPropertyChanged(nameof(EditingIsInUserList));
+        OnPropertyChanged(nameof(UserToggleText));
+        ApplyFilter();
+    }
+
+    /// <summary>Mission Planner's list: the RC switch options.</summary>
+    [RelayCommand]
+    private async Task RestoreUserDefaults()
+    {
+        IsMenuOpen = false;
+        if (!await _services.Dialogs.ConfirmAsync("User params", "Replace your list with the default one (the RC switch options)?", "Restore"))
+            return;
+        _user = UserParamList.Defaults.ToList();
+        UserParamList.Save(_user);
+        ApplyFilter();
+    }
+
+    /// <summary>Back closes what is open on top of the list; false when there was nothing.</summary>
+    public bool Back()
+    {
+        if (IsComparing)
+        {
+            Compare = null;
+            return true;
+        }
+
+        if (IsMenuOpen || IsEditing)
+        {
+            IsMenuOpen = false;
+            Editing = null;
+            return true;
+        }
+
+        return false;
+    }
+
     [ObservableProperty]
     private string _search = "";
 
@@ -61,7 +122,8 @@ public sealed partial class MobileParamsViewModel : ObservableObject
     private string _summary = "Connect to see the parameters.";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditing), nameof(EditChoices), nameof(HasChoices), nameof(EditRange), nameof(EditDescription))]
+    [NotifyPropertyChangedFor(nameof(IsEditing), nameof(EditChoices), nameof(HasChoices), nameof(EditRange), nameof(EditDescription),
+        nameof(EditingIsInUserList), nameof(UserToggleText))]
     private MobileParam? _editing;
 
     [ObservableProperty]
@@ -120,9 +182,20 @@ public sealed partial class MobileParamsViewModel : ObservableObject
 
     private void ApplyFilter()
     {
-        var matches = Filter(_all, Search).ToList();
+        IEnumerable<MobileParam> source = _all;
+        if (UserOnly)
+        {
+            var byName = _all.ToDictionary(p => p.Name, StringComparer.Ordinal);
+            source = _user.Select(byName.GetValueOrDefault).OfType<MobileParam>().ToList();
+        }
+
+        var matches = Filter(source, Search).ToList();
         Shown = matches.Take(MaxShown).ToList();
-        Summary = _all.Count == 0
+        Summary = UserOnly && _all.Count > 0
+            ? matches.Count == 0
+                ? "Your list has nothing on this vehicle yet: open Parameters, tap one and choose \"Add to my list\"."
+                : $"{matches.Count} of the {_user.Count} parameters on your list"
+            : _all.Count == 0
             ? (_services.Session.IsConnected ? "No parameters yet: tap Refresh." : "Connect to see the parameters.")
             : matches.Count > MaxShown
                 ? $"{matches.Count} match, the first {MaxShown} shown: type more to narrow"
@@ -180,6 +253,189 @@ public sealed partial class MobileParamsViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    // ---- the menu: file and reboot -----------------------------------------------------------
+
+    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(MobileParamsViewModel));
+
+    private static readonly FileFilter[] ParamFiles = [new("Parameter file", "param", "parm"), new("All files", "*")];
+
+    [ObservableProperty]
+    private bool _isMenuOpen;
+
+    [RelayCommand]
+    private void ToggleMenu() => IsMenuOpen = !IsMenuOpen;
+
+    /// <summary>The differences with a file, to tick and write (Compare).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsComparing))]
+    private ParamCompareViewModel? _compare;
+
+    public bool IsComparing => Compare != null;
+
+    private bool HaveParams()
+    {
+        if (_all.Count > 0)
+            return true;
+        _services.Notify(_services.Session.IsConnected ? "No parameters yet: tap Refresh." : "Connect to a vehicle first.", MessageKind.Warning);
+        return false;
+    }
+
+    /// <summary>Every parameter as a .param file, as Mission Planner writes it, where the system's picker says.</summary>
+    [RelayCommand]
+    private async Task SaveToFile()
+    {
+        IsMenuOpen = false;
+        if (!HaveParams())
+            return;
+        var path = await _services.Dialogs.SaveFileAsync("Save parameters to file",
+            $"{_services.Session.Cs.firmware} {DateTime.Now:yyyy-MM-dd HH-mm}.param", ParamFiles[0]);
+        if (path == null)
+            return;
+        var entries = _services.Params.Snapshot();
+        try
+        {
+            await Task.Run(() => _services.Params.SaveFile(path, entries));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("save " + path, ex);
+            await _services.Dialogs.ShowMessageAsync("Save failed", $"Could not save {Path.GetFileName(path)}:\n{ex.Message}", MessageKind.Error);
+            return;
+        }
+
+        Summary = $"Saved {entries.Count} parameters to {Path.GetFileName(path)}.";
+        _services.Notify(Summary);
+    }
+
+    private async Task<(string Name, Dictionary<string, double> Values)?> PickFileAsync(string title)
+    {
+        var path = await _services.Dialogs.OpenFileAsync(title, ParamFiles);
+        if (path == null)
+            return null;
+        var name = Path.GetFileName(path);
+        try
+        {
+            return (name, await Task.Run(() => ParamService.LoadFile(path)));
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("load " + path, ex);
+            await _services.Dialogs.ShowMessageAsync("Load failed", $"Could not read {name}:\n{ex.Message}", MessageKind.Error);
+            return null;
+        }
+    }
+
+    /// <summary>Restores a .param file: the values that differ are written after one confirmation.</summary>
+    [RelayCommand]
+    private async Task LoadFromFile()
+    {
+        IsMenuOpen = false;
+        if (!HaveParams() || await PickFileAsync("Load parameters from file") is not { } file)
+            return;
+        var result = ParamFileLoad.Compute(file.Values, n => _services.Params.Get(n), n => _services.Params.Meta(n));
+        var notes = "";
+        if (result.Missing.Count > 0)
+            notes += $"\n\n{result.Missing.Count} in the file are not on this vehicle: {Names(result.Missing)}";
+        if (result.ReadOnlySkipped.Count > 0)
+            notes += $"\n\nRead-only, not changed: {Names(result.ReadOnlySkipped)}";
+        if (result.Edits.Count == 0)
+        {
+            await _services.Dialogs.ShowMessageAsync("Load parameters", $"Every parameter in {file.Name} already matches the vehicle." + notes);
+            return;
+        }
+
+        if (!await _services.Dialogs.ConfirmAsync("Load parameters",
+                $"{result.Edits.Count} value{(result.Edits.Count == 1 ? "" : "s")} in {file.Name} differ from the vehicle: {Names(result.Edits.Keys.ToList())}" +
+                notes + "\n\nWrite them to the vehicle?", "Write"))
+            return;
+        await WriteManyAsync(result.Edits, file.Name);
+    }
+
+    /// <summary>Shows the differences with a .param file; the ticked ones are written.</summary>
+    [RelayCommand]
+    private async Task CompareWithFile()
+    {
+        IsMenuOpen = false;
+        if (!HaveParams() || await PickFileAsync("Compare with parameter file") is not { } file)
+            return;
+        var current = _all.ToDictionary(p => p.Name, p => p.Value, StringComparer.Ordinal);
+        var diffs = ParamCompare.Diff(current, file.Values, out var onlyInFile);
+        if (diffs.Count == 0)
+        {
+            await _services.Dialogs.ShowMessageAsync("Compare Params",
+                $"No differences with {file.Name}." + (onlyInFile > 0 ? $" ({onlyInFile} parameters in the file are not on this vehicle.)" : ""));
+            return;
+        }
+
+        var page = new ParamCompareViewModel(file.Name, diffs, onlyInFile, n => _services.Params.Meta(n));
+        page.CloseRequested += (_, apply) =>
+        {
+            var selected = page.Selected;
+            Compare = null;
+            if (apply && selected.Count > 0)
+                _ = WriteManyAsync(selected, file.Name);
+        };
+        Compare = page;
+    }
+
+    private static string Names(IReadOnlyList<string> names, int max = 12) =>
+        string.Join(", ", names.Take(max)) + (names.Count > max ? $" … (+{names.Count - max})" : "");
+
+    private async Task WriteManyAsync(IReadOnlyDictionary<string, double> values, string source)
+    {
+        IsBusy = true;
+        try
+        {
+            var result = await _services.Params.SetManyAsync(values, new Progress<Links.OperationProgress>(p => Summary = p.Status));
+            var text = $"{result.Written} of {values.Count} values from {source} written." +
+                       (result.RebootRequired ? " Reboot the autopilot to apply them all." : "");
+            if (result.Failed.Count > 0)
+                await _services.Dialogs.ShowMessageAsync("Parameters", text + $"\n\nNot accepted: {Names(result.Failed, 40)}", MessageKind.Warning);
+            else
+                _services.Notify(text);
+        }
+        catch (Exception ex) when (ex is TimeoutException or InvalidOperationException or IOException)
+        {
+            Log.Warn("write parameters", ex);
+            await _services.Dialogs.ShowMessageAsync("Parameters", "Writing stopped: " + ex.Message, MessageKind.Error);
+        }
+        finally
+        {
+            IsBusy = false;
+            Reload();
+        }
+    }
+
+    /// <summary>Restarts the autopilot (parameters marked "reboot needed" apply then).</summary>
+    [RelayCommand]
+    private async Task Reboot()
+    {
+        IsMenuOpen = false;
+        if (!_services.Session.IsConnected)
+        {
+            _services.Notify("Connect to the vehicle to reboot it.", MessageKind.Warning);
+            return;
+        }
+
+        var (title, message) = ParamPageViewModel.RebootConfirmText(_services.Session.Cs.armed, 0);
+        if (!await _services.Dialogs.ConfirmAsync(title, message, "Reboot"))
+            return;
+        var mav = _services.Session.Mav;
+        bool sent;
+        try
+        {
+            sent = await Task.Run(() => Session.VehicleReboot.Send(mav));
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("reboot", ex);
+            sent = false;
+        }
+
+        _services.Notify(sent ? "Reboot command sent: the autopilot restarts." : "The autopilot did not accept the reboot command.",
+            sent ? MessageKind.Info : MessageKind.Error);
     }
 
     [RelayCommand]

@@ -44,6 +44,15 @@ public sealed partial class MobileApp : Application
         if (DataDirectory != null)
             MissionPlanner.Utilities.Settings.CustomUserDataDirectory = DataDirectory;
 
+        MissionPlanner.App.Core.ViewModels.SetupScreens.Hardware.MotorLayoutCatalog.ShippedJson = () =>
+        {
+            using var stream = typeof(MobileApp).Assembly.GetManifestResourceStream("APMotorLayout.json");
+            if (stream == null)
+                return null;
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        };
+
         var sheets = new SheetHost();
         TopLevel? top = null;
         var dispatcher = new MobileDispatcher();
@@ -104,10 +113,30 @@ public sealed partial class MobileApp : Application
                 _ = shell.Link.ConnectAsync(MissionPlanner.App.Core.Links.LinkSpec.Parse(link));
             else
                 _ = shell.Link.ConnectAtStartAsync();
+            // Android: a newer release on GitHub is offered once (download, then the system's installer)
+            _ = shell.Link.OfferUpdateAtStartAsync();
         };
 
+        // the log says when the UI thread was held up, and by what
+        if (MissionPlanner.App.Core.Diagnostics.AppLog.IsStarted)
+            MissionPlanner.App.Core.Diagnostics.AppLog.WatchUi(action => Dispatcher.UIThread.Post(action, DispatcherPriority.Send));
+
+        // development and screenshots: MP_START_PAGE=Failsafe opens that Setup page once the vehicle allows it
+        var startPage = Environment.GetEnvironmentVariable("MP_START_PAGE");
+
         // one UI tick drives every readout (20 Hz), as on the desktop
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, (_, _) => shell.Tick());
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, (_, _) =>
+        {
+            shell.Tick();
+            if (startPage == null || shell.Setup.Entries.FirstOrDefault(e => string.Equals(e.Title, startPage, StringComparison.OrdinalIgnoreCase)) is not { } entry)
+                return;
+            entry.Refresh();
+            if (!entry.IsAvailable)
+                return;
+            startPage = null;
+            shell.SelectTabCommand.Execute(MobileTab.Setup);
+            shell.Setup.OpenCommand.Execute(entry);
+        });
         _timer.Start();
 
         base.OnFrameworkInitializationCompleted();

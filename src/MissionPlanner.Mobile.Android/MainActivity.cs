@@ -27,6 +27,9 @@ namespace MissionPlanner.Mobile.Android;
 public sealed class MainActivity : AvaloniaMainActivity
 {
     private static MainActivity? _current;
+
+    /// <summary>The activity on screen, for the share sheet and the installer.</summary>
+    internal static MainActivity? Current => _current;
     private static TaskCompletionSource<bool>? _permissions;
     private const int PermissionRequest = 4711;
 
@@ -110,6 +113,7 @@ public sealed class MissionPlannerApplication : AvaloniaAndroidApplication<Mobil
     public override void OnCreate()
     {
         PrepareData();
+        AndroidPlatform.Start(this);
         // not gated on FEATURE_USB_HOST: some phones (and the emulator) leave it out although
         // OTG works; without a host the device list is simply empty
         if (GetSystemService(UsbService) is UsbManager)

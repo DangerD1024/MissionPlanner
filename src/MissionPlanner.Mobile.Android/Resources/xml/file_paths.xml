@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- what the app can hand to other apps through its FileProvider (only the one file each time): its log, a saved
+     parameter file, a downloaded update for the installer -->
+<paths>
+  <external-files-path name="logs" path="logs/" />
+  <files-path name="app" path="." />
+  <cache-path name="updates" path="updates/" />
+</paths>

@@ -26,6 +26,7 @@ public sealed partial class MobileLinkViewModel : ObservableObject
 {
     public const string RecentKey = "next_mobile_links";
     public const string AutoKey = "next_mobile_autoconnect";
+    public const string UsbAutoKey = "next_mobile_usb_autoconnect";
     public const string BluetoothNamesKey = "next_mobile_bt_names";
     private const int MaxRecent = 6;
 
@@ -59,6 +60,7 @@ public sealed partial class MobileLinkViewModel : ObservableObject
         Kinds = kinds;
         _selectedKind = Kinds[0];
         _autoConnect = Settings.Instance.GetBoolean(AutoKey, false);
+        _autoConnectUsb = Settings.Instance.GetBoolean(UsbAutoKey, true);
         RefreshUsb();
         foreach (var r in (Settings.Instance[RecentKey] ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -79,11 +81,39 @@ public sealed partial class MobileLinkViewModel : ObservableObject
         if (Recent.FirstOrDefault() is { } last)
             Fill(last);
         services.Session.StateChanged += (_, _) => services.Dispatcher.Post(OnStateChanged);
+        // the link went by itself (USB unplugged, Bluetooth out of reach): say why under the Connect button
+        services.Session.LinkLost += (_, reason) => services.Dispatcher.Post(() => Error = reason);
         if (_usb != null)
             _usb.DevicesChanged += (_, _) => services.Dispatcher.Post(RefreshUsb);
     }
 
     public IReadOnlyList<MobileLinkChoice> Kinds { get; }
+
+    /// <summary>The update check; the phone app downloads the new package and hands it to the system's installer.</summary>
+    public Updates.UpdateViewModel Updates => _services.Updates;
+
+    /// <summary>The phone can update itself (Android; the iPhone app comes from the App Store).</summary>
+    public bool CanUpdate => Updates.InstallsPackage;
+
+    public string VersionText => AppVersion.ProductName;
+
+    /// <summary>The app keeps a log file and the phone can share it.</summary>
+    public bool CanSendLog => Diagnostics.AppLog.IsStarted && PlatformShare.File != null;
+
+    public bool ShowAppCard => CanUpdate || CanSendLog;
+
+    [ObservableProperty]
+    private string _logStatus = "";
+
+    /// <summary>The app's log (this start and the one before) through the phone's share sheet.</summary>
+    [RelayCommand]
+    private void SendLog() => LogStatus = Diagnostics.AppLog.Send() ? "" : "The log could not be shared.";
+
+    [RelayCommand]
+    private Task CheckUpdate() => Updates.OfferAsync(manual: true);
+
+    /// <summary>At start: asks once when a newer version is out (unless the check is switched off).</summary>
+    public Task OfferUpdateAtStartAsync() => CanUpdate ? Updates.OfferAsync(manual: false) : Task.CompletedTask;
 
     public ObservableCollection<LinkSpec> Recent { get; } = new();
 
@@ -148,6 +178,44 @@ public sealed partial class MobileLinkViewModel : ObservableObject
     private bool _autoConnect;
 
     partial void OnAutoConnectChanged(bool value) => Settings.Instance[AutoKey] = value.ToString();
+
+    /// <summary>
+    /// A radio or flight controller that is plugged in is connected to at once (also after the autopilot
+    /// restarts, when its USB port comes back).
+    /// </summary>
+    [ObservableProperty]
+    private bool _autoConnectUsb;
+
+    partial void OnAutoConnectUsbChanged(bool value) => Settings.Instance[UsbAutoKey] = value.ToString();
+
+    /// <summary>A port that was plugged in while another connection was still open or being made.</summary>
+    private UsbSerialAddress? _usbWaiting;
+
+    /// <summary>The link to a USB port: at the baud rate used for it last, or the usual one for its chip.</summary>
+    private LinkSpec UsbSpec(UsbSerialPortInfo port)
+    {
+        var address = port.Address.ToString();
+        var known = Recent.FirstOrDefault(r => r.Kind == LinkKind.Serial && string.Equals(r.Address, address, StringComparison.OrdinalIgnoreCase));
+        return LinkSpec.Serial(address, known?.Value ?? port.DefaultBaud);
+    }
+
+    private void AutoConnectUsbTo(UsbSerialPortInfo port)
+    {
+        if (!AutoConnectUsb)
+            return;
+        if (State != LinkState.Disconnected)
+        {
+            // an autopilot restarting shows its bootloader first: the attempt on that ends, then this port is tried
+            _usbWaiting = port.Address;
+            return;
+        }
+
+        _usbWaiting = null;
+        var spec = UsbSpec(port);
+        Log.Info($"USB {port.Address} plugged in: connecting ({port.Title}, {spec.Value} baud)");
+        Fill(spec);
+        _ = ConnectAsync(spec);
+    }
 
     [ObservableProperty]
     private string _progressText = "";
@@ -261,7 +329,11 @@ public sealed partial class MobileLinkViewModel : ObservableObject
             SelectedUsbPort = added;
             if (State == LinkState.Disconnected)
                 SelectedKind = Kinds.First(k => k.Kind == LinkKind.Serial && !k.IsBluetooth);
+            AutoConnectUsbTo(added);
         }
+
+        if (_usbWaiting != null && UsbSerialProbe.Find(UsbPorts, _usbWaiting) == null)
+            _usbWaiting = null; // unplugged again
 
         _usbListed = true;
         OnPropertyChanged(nameof(HasUsbPorts));
@@ -428,6 +500,8 @@ public sealed partial class MobileLinkViewModel : ObservableObject
         OnPropertyChanged(nameof(IsConnecting));
         OnPropertyChanged(nameof(ButtonText));
         OnPropertyChanged(nameof(ConnectedText));
+        if (State == LinkState.Disconnected && _usbWaiting is { } waiting && UsbSerialProbe.Find(UsbPorts, waiting) is { } port)
+            AutoConnectUsbTo(port);
     }
 
     /// <summary>The link the fields describe, or null with <see cref="Error"/> set.</summary>
@@ -514,8 +588,21 @@ public sealed partial class MobileLinkViewModel : ObservableObject
     }
 
     /// <summary>At start: the last link again, if the user asked for that.</summary>
-    public Task ConnectAtStartAsync() =>
-        AutoConnect && State == LinkState.Disconnected && Recent.FirstOrDefault() is { } last ? ConnectAsync(last) : Task.CompletedTask;
+    public Task ConnectAtStartAsync()
+    {
+        if (State != LinkState.Disconnected)
+            return Task.CompletedTask;
+        // the app was opened by plugging the device in (or it was in already): that is the link wanted
+        if (AutoConnectUsb && UsbPorts.FirstOrDefault() is { } port)
+        {
+            var spec = UsbSpec(port);
+            Log.Info($"USB {port.Address} is plugged in at start: connecting");
+            Fill(spec);
+            return ConnectAsync(spec);
+        }
+
+        return AutoConnect && Recent.FirstOrDefault() is { } last ? ConnectAsync(last) : Task.CompletedTask;
+    }
 
     public async Task<bool> ConnectAsync(LinkSpec spec)
     {
@@ -564,6 +651,7 @@ public sealed partial class MobileLinkViewModel : ObservableObject
         var port = UsbSerialProbe.Find(UsbPorts, address);
         if (port == null)
         {
+            Log.Warn($"USB {address}: not among the {UsbPorts.Count} port(s) plugged in");
             Error = "The USB device is not plugged in.";
             ProgressText = "";
             return false;
@@ -572,7 +660,9 @@ public sealed partial class MobileLinkViewModel : ObservableObject
         if (_usb.HasPermission(port.Device))
             return true;
         ProgressText = "Waiting for USB permission…";
-        if (await _usb.RequestPermissionAsync(port.Device))
+        var allowed = await _usb.RequestPermissionAsync(port.Device);
+        Log.Info($"USB {address}: permission {(allowed ? "given" : "refused")}");
+        if (allowed)
             return true;
         Error = "Mission Planner was not allowed to use the USB device.";
         return false;

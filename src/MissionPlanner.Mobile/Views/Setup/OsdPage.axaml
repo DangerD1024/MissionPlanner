@@ -1,0 +1,154 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MissionPlanner.App.Core.ViewModels.SetupScreens"
+             xmlns:hw="using:MissionPlanner.App.Core.ViewModels.SetupScreens.Hardware"
+             xmlns:oh="using:MissionPlanner.App.Core.ViewModels.SetupScreens.OptionalHardware"
+             xmlns:ohc="using:MissionPlanner.App.Controls.SetupScreens.OptionalHardware"
+             xmlns:sv="using:MissionPlanner.Mobile.Views.Setup"
+             xmlns:l="using:MissionPlanner.App.Localization"
+             x:Class="MissionPlanner.Mobile.Views.Setup.OsdPage"
+             x:DataType="vm:OsdViewModel">
+  <!-- the OSD editor: type and options, then each screen's layout (drag the elements) and settings -->
+  <Grid RowDefinitions="*,Auto">
+    <ScrollViewer>
+      <StackPanel Margin="12" Spacing="12" MaxWidth="760">
+        <Border Classes="card" Background="{StaticResource WarnDim}" IsVisible="{Binding RebootRequired}">
+          <StackPanel Spacing="8">
+            <TextBlock TextWrapping="Wrap" Text="{l:Tr 'Reboot the autopilot for the changes to take effect.'}" />
+            <Button HorizontalAlignment="Stretch" Content="{l:Tr 'Reboot autopilot'}" Command="{Binding RebootCommand}" />
+          </StackPanel>
+        </Border>
+        <Border Classes="card" Background="{StaticResource WarnDim}" IsVisible="{Binding HasStatus}">
+          <TextBlock Text="{l:TrBind {Binding Status}}" TextWrapping="Wrap" />
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:Tr 'OSD'}" />
+            <sv:ParamFieldRow DataContext="{Binding OsdType}" />
+            <Expander Header="{Binding General.Count, StringFormat='General settings ({0})'}" HorizontalAlignment="Stretch" Margin="0,6,0,0">
+              <ItemsControl ItemsSource="{Binding General}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="hw:ParamField">
+                    <sv:ParamFieldRow />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Expander>
+          </StackPanel>
+        </Border>
+
+        <!-- layout -->
+        <Border Classes="card" Padding="12">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="label" Text="{l:Tr 'SCREEN'}" />
+            <ComboBox ItemsSource="{Binding Screens}" SelectedItem="{Binding SelectedScreen}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:OsdScreenViewModel">
+                  <TextBlock Text="{l:TrBind {Binding Title}}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <ComboBox ItemsSource="{Binding Grids}" SelectedItem="{Binding SelectedGrid}" />
+
+            <!-- drawn left to right whatever the language; touching it drags an element, so it does not scroll the page -->
+            <ohc:OsdCanvas Height="300" FlowDirection="LeftToRight"
+                           Items="{Binding SelectedScreen.Items, FallbackValue={x:Null}}"
+                           Version="{Binding SelectedScreen.LayoutVersion, FallbackValue=0}"
+                           Grid="{Binding SelectedGrid.Grid, FallbackValue={x:Static oh:OsdGrid.Sd}}"
+                           SelectedItem="{Binding SelectedItem}"
+                           ShowNames="{Binding ShowNames}"
+                           ScreenBrush="{StaticResource Bg}" GridLineBrush="{StaticResource Surface2}"
+                           TextBrush="{StaticResource Text}" MutedBrush="{StaticResource Muted}"
+                           SelectionBrush="{StaticResource Accent}" ChangedBrush="{StaticResource Warn}" />
+
+            <WrapPanel>
+              <CheckBox Content="{l:Tr 'Show names'}" IsChecked="{Binding ShowNames}" Margin="0,0,14,0" />
+              <CheckBox Content="{l:Tr 'Auto write on leaving'}" IsChecked="{Binding AutoWriteOnLeave}" />
+            </WrapPanel>
+            <Grid ColumnDefinitions="*,8,*,8,*">
+              <Button HorizontalAlignment="Stretch" Padding="4,0" FontSize="13" Content="{l:Tr 'Clear all'}" Command="{Binding ClearAllCommand}" />
+              <Button Grid.Column="2" HorizontalAlignment="Stretch" Padding="4,0" FontSize="13" Content="{l:Tr 'Copy layout'}" Command="{Binding CopyLayoutCommand}" />
+              <Button Grid.Column="4" HorizontalAlignment="Stretch" Padding="4,0" FontSize="13" Content="{l:Tr 'Paste layout'}" Command="{Binding PasteLayoutCommand}" IsEnabled="{Binding CanPaste}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- the selected element -->
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="label" Text="{l:Tr 'SELECTED ELEMENT'}" />
+            <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding SelectedItem, Converter={x:Static ObjectConverters.IsNull}}"
+                       Text="{l:Tr 'Tap an element on the screen or in the list, then drag it or set its position.'}" />
+            <StackPanel Spacing="8" IsVisible="{Binding SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding SelectedItem.Name, FallbackValue=''}" FontWeight="SemiBold" FontSize="16" />
+              <TextBlock Classes="muted" FontSize="11" Text="{Binding SelectedItem.Prefix, FallbackValue=''}" />
+              <CheckBox Content="{l:Tr 'Shown'}" IsChecked="{Binding SelectedItem.Enabled, FallbackValue=False}" />
+              <Grid ColumnDefinitions="Auto,*,Auto,*">
+                <TextBlock Text="X" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <NumericUpDown Grid.Column="1" Value="{Binding SelectedItem.XValue, FallbackValue={x:Null}}" Minimum="0" Maximum="59"
+                               Increment="1" FormatString="0" MinHeight="48" />
+                <TextBlock Grid.Column="2" Text="Y" VerticalAlignment="Center" Margin="12,0,8,0" />
+                <NumericUpDown Grid.Column="3" Value="{Binding SelectedItem.YValue, FallbackValue={x:Null}}" Minimum="0" Maximum="21"
+                               Increment="1" FormatString="0" MinHeight="48" />
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- every element of the screen -->
+        <Border Classes="card" Padding="12">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="label" Text="{Binding SelectedScreen.EnabledCount, StringFormat='ELEMENTS ({0} SHOWN)', FallbackValue='ELEMENTS'}" />
+            <ListBox ItemsSource="{Binding SelectedScreen.Items, FallbackValue={x:Null}}" SelectedItem="{Binding SelectedItem}"
+                     MaxHeight="360" Background="Transparent">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="oh:OsdItem">
+                  <Grid ColumnDefinitions="Auto,*,Auto" Margin="6,0" MinHeight="42">
+                    <CheckBox IsChecked="{Binding Enabled}" MinWidth="0" Padding="0" Margin="0,0,8,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Classes="muted" FontSize="12" VerticalAlignment="Center">
+                      <Run Text="{Binding X}" /><Run Text="," /><Run Text="{Binding Y}" />
+                    </TextBlock>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
+        </Border>
+
+        <!-- the screen's own settings -->
+        <Border Classes="card" IsVisible="{Binding SelectedScreen, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{Binding SelectedScreen.Title, StringFormat='{}{0} settings', FallbackValue='Screen settings'}" />
+            <ItemsControl ItemsSource="{Binding SelectedScreen.Settings, FallbackValue={x:Null}}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="hw:ParamField">
+                  <sv:ParamFieldRow />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding HasTelemetryRates}">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="label" Text="{l:Tr 'MAVLink OSD (MinimOSD)'}" />
+            <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                       Text="{l:Tr 'You only need this if an external MAVLink OSD is not updating: sets the telemetry stream rates on serial 0, 1 and 3 to 2 Hz.'}" />
+            <Button HorizontalAlignment="Stretch" Content="{l:Tr 'Enable Telemetry'}" Command="{Binding EnableTelemetryCommand}" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- write the layout -->
+    <Border Grid.Row="1" Background="{StaticResource Surface}" Padding="12,8">
+      <Grid ColumnDefinitions="*,8,Auto,8,Auto" MaxWidth="760">
+        <Button Classes="primary" HorizontalAlignment="Stretch" Content="{l:TrBind {Binding WriteText}}" Command="{Binding WriteCommand}" />
+        <Button Grid.Column="2" Content="{l:Tr 'Discard'}" Command="{Binding DiscardCommand}" IsEnabled="{Binding HasChanges}" />
+        <Button Grid.Column="4" Content="{l:Tr 'Refresh'}" Command="{Binding RefreshParamsCommand}" />
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

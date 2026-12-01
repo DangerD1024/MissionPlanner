@@ -83,6 +83,9 @@ public static partial class UpdateCheck
     {
         var a = arch ?? RuntimeInformation.OSArchitecture;
         var cpu = a == Architecture.Arm64 ? "arm64" : "x64";
+        // the phone app: the .apk, which Android's own installer puts over the installed app
+        if (os == Android || (os == null && OperatingSystem.IsAndroid()))
+            return cpu == "arm64" ? ["android-arm64.apk"] : [];
         if (os == OSPlatform.Windows || (os == null && OperatingSystem.IsWindows()))
             return cpu == "x64" ? ["win-x64-update.zip", "win-x64.msi"] : [];
         if (os == OSPlatform.OSX || (os == null && OperatingSystem.IsMacOS()))
@@ -91,6 +94,9 @@ public static partial class UpdateCheck
             return [$"linux-{cpu}.tar.gz"];
         return [];
     }
+
+    /// <summary>Android, for <see cref="AssetSuffixes"/> (the runtime has no ready-made value).</summary>
+    public static OSPlatform Android { get; } = OSPlatform.Create("ANDROID");
 
     /// <summary>Reads the release JSON with the first of <paramref name="assetSuffixes"/> the release has.</summary>
     public static ReleaseInfo? ParseBest(string json, IReadOnlyList<string> assetSuffixes)
@@ -250,6 +256,18 @@ public sealed partial class UpdateViewModel : ObservableObject
 
     public string CurrentVersion { get; set; } = AppVersion.Display;
 
+    /// <summary>
+    /// The phone's installer (Android: the system's package installer for the downloaded .apk); false when it
+    /// could not be started. Null on the desktop, which installs by itself.
+    /// </summary>
+    public static Func<string, bool>? PlatformInstall { get; set; }
+
+    /// <summary>Where the phone keeps the download (a folder its installer can read); null on the desktop.</summary>
+    public static string? PlatformDownloadFolder { get; set; }
+
+    /// <summary>The phone app can put a new version over itself.</summary>
+    public bool InstallsPackage => PlatformInstall != null;
+
     /// <summary>Where downloads go (the user's Downloads folder).</summary>
     public string DownloadFolder { get; set; } = DefaultDownloadFolder();
 
@@ -289,7 +307,7 @@ public sealed partial class UpdateViewModel : ObservableObject
 
     public bool CanDownload => Available?.AssetUrl != null && !IsBusy && DownloadedFile == null;
 
-    public string InstallText => OperatingSystem.IsWindows() || OperatingSystem.IsLinux() ||
+    public string InstallText => InstallsPackage || OperatingSystem.IsWindows() || OperatingSystem.IsLinux() ||
                                  (OperatingSystem.IsMacOS() && DownloadedFile?.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) == true)
         ? "Install now"
         : "Show file";
@@ -377,6 +395,41 @@ public sealed partial class UpdateViewModel : ObservableObject
         }).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// The phone's update: checks, and when a newer version with a package for this phone is out asks whether
+    /// to download and install it. At start (<paramref name="manual"/> false) only when the check is on, and a
+    /// version the user said no to is not offered again until they ask themselves. Call on the UI thread.
+    /// </summary>
+    public async Task OfferAsync(bool manual)
+    {
+        if (IsBusy || (!manual && !CheckAtStartup))
+            return;
+        await CheckAsync(manual).ConfigureAwait(true);
+        await _services.Dispatcher.InvokeAsync(async () =>
+        {
+            if (Available is not { AssetUrl: not null } release || !IsBannerVisible)
+                return true;
+            if (DownloadedFile == null)
+            {
+                var size = release.AssetSize > 0 ? $" ({release.AssetSize / 1048576.0:0} MB)" : "";
+                if (!await _services.Dialogs.ConfirmAsync("Update available",
+                        $"Mission Planner {release.Version} is available (you have {CurrentVersion}).\n\n" +
+                        $"Download it{size} and install? Settings and logs are kept.", "Download"))
+                {
+                    Settings.Instance[SkipKey] = release.Version;
+                    IsBannerVisible = false;
+                    return true;
+                }
+
+                await DownloadAsync();
+            }
+
+            if (DownloadedFile != null)
+                await Install();
+            return true;
+        }).ConfigureAwait(false);
+    }
+
     private static bool IsCheckFailure(Exception ex) =>
         ex is HttpRequestException or TaskCanceledException or JsonException or IOException or InvalidOperationException or UriFormatException;
 
@@ -460,7 +513,14 @@ public sealed partial class UpdateViewModel : ObservableObject
             return;
         try
         {
-            if (OperatingSystem.IsWindows() && file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            if (PlatformInstall is { } install)
+            {
+                // the system's installer asks the user itself and replaces the app; settings and logs are kept
+                StatusText = install(file)
+                    ? "The installer is open: confirm there to update."
+                    : "The installer could not be started. Allow Mission Planner to install apps in the phone's settings and try again.";
+            }
+            else if (OperatingSystem.IsWindows() && file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
                 var target = Path.GetDirectoryName(Environment.ProcessPath)!.TrimEnd(Path.DirectorySeparatorChar);
                 var admin = !CanWrite(target);
@@ -714,6 +774,8 @@ public sealed partial class UpdateViewModel : ObservableObject
 
     private static string DefaultDownloadFolder()
     {
+        if (PlatformDownloadFolder is { } folder)
+            return folder;
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var downloads = Path.Combine(home, "Downloads");
         return Directory.Exists(downloads) ? downloads : Path.Combine(Settings.GetUserDataDirectory(), "updates");

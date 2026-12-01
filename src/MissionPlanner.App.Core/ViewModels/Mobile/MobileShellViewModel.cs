@@ -117,12 +117,30 @@ public sealed partial class MobileShellViewModel : ObservableObject
     /// <summary>Driven by a UI timer at about 20 Hz.</summary>
     public void Tick()
     {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         // Fly runs always: it keeps the HUD, map track and messages current for every tab
         Fly.Tick();
+        var fly = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         if (Tab == MobileTab.Plan)
             _plan?.Tick();
         else if (Tab == MobileTab.Setup)
             Setup.Tick();
+        TickRest();
+        var total = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        Diagnostics.AppLog.UiActivity = $"tick {_tick} on {Tab}, {total:0} ms (fly {fly:0} ms)";
+        // a tick that takes longer than its 50 ms slot shows as a stutter: say which part (a few times)
+        if (total > 80 && _slowTicks < 40)
+        {
+            _slowTicks++;
+            Log.Warn($"slow UI tick: {total:0} ms on {Tab} (fly {fly:0} ms, page {total - fly:0} ms)");
+        }
+    }
+
+    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(MobileShellViewModel));
+    private int _slowTicks;
+
+    private void TickRest()
+    {
         if (++_tick % 4 == 0)
         {
             Status.Update(Services.Session);

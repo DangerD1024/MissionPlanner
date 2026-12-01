@@ -157,12 +157,86 @@ public sealed class MobileDialogService(SheetHost sheets, Func<TopLevel?> topLev
         return target;
     }
 
-    /// <summary>Saves into the app's own folder (shared storage needs the system's document picker).</summary>
-    public Task<string?> SaveFileAsync(string title, string suggestedName, params FileFilter[] filters)
+    /// <summary>
+    /// "Save as" on a phone: the system's picker chooses where (Downloads, Drive...). The callers write to a
+    /// path, and a picked document has none, so they get a file in the app's own folder and its contents are
+    /// copied into the picked document once written. Without a picker the file stays in the app's folder.
+    /// </summary>
+    public async Task<string?> SaveFileAsync(string title, string suggestedName, params FileFilter[] filters)
     {
         var dir = Path.Combine(MissionPlanner.Utilities.Settings.GetUserDataDirectory(), "exports");
         Directory.CreateDirectory(dir);
-        return Task.FromResult<string?>(Path.Combine(dir, suggestedName));
+        var local = Path.Combine(dir, suggestedName);
+        if (topLevel()?.StorageProvider is not { CanSave: true } storage)
+            return local;
+        var picked = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            // any type: Android would otherwise rename the file after its idea of the type
+            FileTypeChoices = [new FilePickerFileType("File") { Patterns = ["*"], MimeTypes = ["application/octet-stream"] }],
+        });
+        if (picked == null)
+            return null;
+        if (picked.TryGetLocalPath() is { } path && !path.StartsWith("content:", StringComparison.OrdinalIgnoreCase))
+            return path;
+        try
+        {
+            File.Delete(local);
+        }
+        catch (IOException)
+        {
+        }
+
+        _ = CopyWhenWrittenAsync(local, picked);
+        return local;
+    }
+
+    /// <summary>Waits for the app to finish writing <paramref name="local"/>, then copies it into the picked document.</summary>
+    private static async Task CopyWhenWrittenAsync(string local, IStorageFile picked)
+    {
+        var log = log4net.LogManager.GetLogger(typeof(MobileDialogService));
+        try
+        {
+            var until = Environment.TickCount64 + 15 * 60 * 1000;
+            while (Environment.TickCount64 < until)
+            {
+                await Task.Delay(300).ConfigureAwait(false);
+                if (!File.Exists(local))
+                    continue;
+                var length = new FileInfo(local).Length;
+                await Task.Delay(400).ConfigureAwait(false);
+                if (!File.Exists(local) || new FileInfo(local).Length != length)
+                    continue;
+                FileStream src;
+                try
+                {
+                    src = new FileStream(local, FileMode.Open, FileAccess.Read, FileShare.None);
+                }
+                catch (IOException)
+                {
+                    continue; // still being written
+                }
+
+                await using (src)
+                await using (var dst = await picked.OpenWriteAsync().ConfigureAwait(false))
+                    await src.CopyToAsync(dst).ConfigureAwait(false);
+                log.Info($"saved {Path.GetFileName(local)} ({length} bytes) to the chosen place");
+                File.Delete(local);
+                return;
+            }
+
+            log.Warn($"{Path.GetFileName(local)} was never written; nothing saved");
+            await picked.DeleteAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            log.Warn("save to the chosen place", ex);
+        }
+        finally
+        {
+            picked.Dispose();
+        }
     }
 
     public Task<string?> PickFolderAsync(string title) => Task.FromResult<string?>(MissionPlanner.Utilities.Settings.GetUserDataDirectory());

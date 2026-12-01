@@ -16,6 +16,10 @@ public static class LinkHealth
     {
         switch (spec.Kind)
         {
+            case LinkKind.Serial when stream is ChannelLink channel:
+                // the phone's USB and Bluetooth links close themselves when the device goes
+                return channel.IsOpen ? null : $"{spec.Address} was disconnected.";
+
             case LinkKind.Serial:
                 if (!(portExists ?? SerialPortExists)(spec.Address) || SerialPortDead(stream))
                     return $"{Path.GetFileName(spec.Address)} was disconnected (the USB device is gone).";
@@ -32,6 +36,25 @@ public static class LinkHealth
     /// <summary>Whether a serial device is still present.</summary>
     public static bool SerialPortExists(string port)
     {
+        // the phone's links are not device files: a "usb:vid:pid:port" address is looked up on the USB host;
+        // Bluetooth has no list to look in, and its link closes itself when the device goes
+        if (Usb.UsbSerialAddress.TryParse(port) is { } usb)
+        {
+            if (LinkFactory.UsbHost is not { } host)
+                return true;
+            try
+            {
+                return Usb.UsbSerialProbe.Find(Usb.UsbSerialProbe.Ports(host.Devices()), usb) != null;
+            }
+            catch (Exception)
+            {
+                return true; // can't tell: don't drop a working link
+            }
+        }
+
+        if (Bluetooth.BluetoothAddress.IsBluetooth(port))
+            return true;
+
         if (OperatingSystem.IsWindows())
         {
             try

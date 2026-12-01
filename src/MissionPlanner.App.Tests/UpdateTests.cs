@@ -134,6 +134,61 @@ public class UpdateTests
     }
 
     [TestMethod]
+    public void PhoneTakesTheApk()
+    {
+        CollectionAssert.AreEqual(new[] { "android-arm64.apk" }, UpdateCheck.AssetSuffixes(UpdateCheck.Android, Architecture.Arm64).ToArray());
+        Assert.AreEqual(0, UpdateCheck.AssetSuffixes(UpdateCheck.Android, Architecture.X64).Count, "only 64-bit ARM phones have a package");
+    }
+
+    [TestMethod]
+    public async Task PhoneOffersDownloadsAndOpensTheInstaller()
+    {
+        if (UpdateCheck.AssetSuffix() == null)
+            Assert.Inconclusive("no installer for this platform");
+        var installed = new List<string>();
+        UpdateViewModel.PlatformInstall = file =>
+        {
+            installed.Add(file);
+            return true;
+        };
+        try
+        {
+            var bytes = "fake package"u8.ToArray();
+            var vm = Create(out var ui, bytes);
+            Assert.IsTrue(vm.InstallsPackage);
+            Assert.AreEqual("Install now", vm.InstallText);
+
+            // "no": nothing is downloaded, and the start of the app does not ask about this version again
+            ui.ConfirmAnswer = false;
+            await vm.OfferAsync(manual: false);
+            Assert.AreEqual(1, ui.Confirms.Count);
+            Assert.AreEqual("Update available", ui.Confirms[0]);
+            Assert.IsNull(vm.DownloadedFile);
+            await vm.OfferAsync(manual: false);
+            Assert.AreEqual(1, ui.Confirms.Count, "a version the user said no to");
+
+            // asked for by hand: offered again, downloaded, handed to the phone's installer
+            ui.ConfirmAnswer = true;
+            await vm.OfferAsync(manual: true);
+            Assert.AreEqual(2, ui.Confirms.Count);
+            Assert.IsNotNull(vm.DownloadedFile, vm.StatusText);
+            CollectionAssert.AreEqual(new[] { vm.DownloadedFile! }, installed);
+            CollectionAssert.AreEqual(bytes, File.ReadAllBytes(installed[0]));
+            StringAssert.Contains(vm.StatusText, "installer is open");
+
+            // the check switched off: the start of the app stays quiet
+            vm.CheckAtStartup = false;
+            await vm.OfferAsync(manual: false);
+            Assert.AreEqual(2, ui.Confirms.Count);
+            Assert.AreEqual(1, installed.Count);
+        }
+        finally
+        {
+            UpdateViewModel.PlatformInstall = null;
+        }
+    }
+
+    [TestMethod]
     public async Task DamagedDownloadIsThrownAway()
     {
         if (UpdateCheck.AssetSuffix() == null)

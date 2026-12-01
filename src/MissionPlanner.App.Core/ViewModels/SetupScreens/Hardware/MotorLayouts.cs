@@ -39,7 +39,27 @@ public sealed class MotorLayoutCatalog
     public const string FileName = "APMotorLayout.json";
 
     private static readonly ILog Log = LogManager.GetLogger(typeof(MotorLayoutCatalog));
-    private static readonly Lazy<MotorLayoutCatalog> Shipped = new(() => Load(Path.Combine(AppContext.BaseDirectory, FileName)));
+    private static readonly Lazy<MotorLayoutCatalog> Shipped = new(() =>
+    {
+        var catalog = Load(Path.Combine(AppContext.BaseDirectory, FileName));
+        if (catalog.Layouts.Count > 0 || ShippedJson == null)
+            return catalog;
+        try
+        {
+            return ShippedJson() is { } json ? Parse(json) : Empty;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("packaged motor layouts", ex);
+            return Empty;
+        }
+    });
+
+    /// <summary>
+    /// The file's text where the app has no folder of its own to ship it in (the phone app carries it inside
+    /// the package); set before the first page that draws a frame.
+    /// </summary>
+    public static Func<string?>? ShippedJson { get; set; }
 
     public MotorLayoutCatalog(IReadOnlyList<MotorLayout> layouts) => Layouts = layouts;
 

@@ -10,4 +10,10 @@ public sealed partial class ParamsView : UserControl
 
     private void OnScrim(object? sender, PointerPressedEventArgs e) =>
         (DataContext as MobileParamsViewModel)?.CancelEditCommand.Execute(null);
+
+    private void OnMenuScrim(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is MobileParamsViewModel vm)
+            vm.IsMenuOpen = false;
+    }
 }

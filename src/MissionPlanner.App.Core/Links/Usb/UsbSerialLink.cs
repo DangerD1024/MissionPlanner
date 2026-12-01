@@ -8,8 +8,11 @@ namespace MissionPlanner.App.Core.Links.Usb;
 /// </summary>
 public sealed class UsbSerialLink : ChannelLink
 {
-    private const int ReadChunk = 16 * 1024;
+    // every read copies the whole buffer to Java and back: big enough for a parameter download, no bigger
+    private const int ReadChunk = 4 * 1024;
     private const int PollTimeout = 200;
+
+    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(UsbSerialLink));
 
     private readonly IUsbHost _host;
     private readonly UsbSerialAddress _address;
@@ -42,9 +45,13 @@ public sealed class UsbSerialLink : ChannelLink
             _connection = connection;
             _driver = driver;
             _port = port;
+            Log.Info($"USB open {PortName}: {port.Title}, {port.Chip}, {BaudRate} baud, control interface {port.Control.Number}, " +
+                     $"data interface {port.Data.Number}, in 0x{port.In.Address:x2} ({port.In.MaxPacketSize}) out 0x{port.Out.Address:x2}, " +
+                     $"header {driver.PacketHeader}");
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Warn($"USB open {PortName} failed", ex);
             connection.Dispose();
             throw;
         }
@@ -58,6 +65,8 @@ public sealed class UsbSerialLink : ChannelLink
 
     protected override void CloseChannel(bool wasOpen)
     {
+        if (wasOpen)
+            Log.Info($"USB close {PortName}");
         if (_reader != null && _reader != Thread.CurrentThread)
             _reader.Join(PollTimeout * 3);
         _reader = null;
@@ -112,6 +121,7 @@ public sealed class UsbSerialLink : ChannelLink
                 {
                     if (++quickFailures >= 5)
                     {
+                        Log.Warn($"USB {PortName}: reading failed {quickFailures} times at once (last after {timer.ElapsedMilliseconds} ms, result {n}): the device is gone");
                         Lost();
                         return;
                     }

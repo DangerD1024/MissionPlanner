@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MissionPlanner.App.Core.Services;
+using MissionPlanner.App.Core.ViewModels.ConfigScreens;
 using MissionPlanner.App.Core.ViewModels.FlightData;
 using MissionPlanner.App.Core.ViewModels.SetupScreens;
 
@@ -31,7 +32,7 @@ public sealed partial class MobileSetupEntry : ObservableObject
     [ObservableProperty]
     private bool _isAvailable;
 
-    internal void Refresh() => IsAvailable = _available();
+    public void Refresh() => IsAvailable = _available();
 
     internal PageViewModel? Create() => _create();
 }
@@ -58,7 +59,7 @@ public sealed partial class MobileSetupViewModel : ObservableObject
         [
             new("Accelerometer", "6-position calibration and level", "IcLevel", () => new AccelCalibrationViewModel(s), Connected),
             new("Compass", "Onboard calibration, priority", "IcCompass", () => new CompassViewModel(s), Ready),
-            new("Radio", "Calibrate the transmitter sticks and switches", "IcRadio", () => new RadioCalibrationViewModel(s), Connected),
+            new("Radio", "Map channels, calibrate the sticks and switches", "IcRadio", () => new RadioCalibrationViewModel(s), Connected),
             new("Sensors", "IMUs, compasses, RC in and servo out, live", "IcSensors", () => new RawSensorsViewModel(s), Connected),
             new("Flight modes", "The six modes of the mode switch", "IcFly", () => new FlightModesViewModel(s), () => Has("FLTMODE1", "MODE1")),
             new("Failsafe", "Radio, battery and GCS failsafe actions", "IcShield", () => new FailsafeViewModel(s), Ready),
@@ -66,10 +67,19 @@ public sealed partial class MobileSetupViewModel : ObservableObject
             new("Frame", "Frame class and type", "IcFrame", () => new FrameTypeViewModel(s), () => Has("FRAME_CLASS", "Q_FRAME_CLASS", "FRAME")),
             new("Motor test", "Spin each motor (propellers off!)", "IcMotor", () => new MotorTestViewModel(s),
                 () => Has("FRAME_CLASS", "Q_FRAME_CLASS", "FRAME", "FRAME_TYPE")),
-            new("Parameters", "Every parameter, searchable", "IcParams", () => null, Ready),
+            new("Servo output", "Each output's function, reverse and limits; motor order and direction", "IcFrame",
+                () => new ServoOutputViewModel(s), () => Has("SERVO1_FUNCTION")),
+            new("Extended tuning", "PIDs and rates, as Mission Planner's Extended Tuning", "IcTune", () => new ExtendedTuningViewModel(s), Ready),
+            new("OSD", "On-screen display: type, screens and layout", "IcOsd", () => new OsdViewModel(s), () => Has("OSD_TYPE")),
+            new("MAVFTP", "The files on the autopilot: logs, scripts, terrain", "IcFolder", () => new MavFtpViewModel(s), Connected),
+            new(UserParamsTitle, "Your own short list of parameters", "IcStar", () => null, Ready),
+            new(ParametersTitle, "Every parameter: search, save, load, compare, reboot", "IcParams", () => null, Ready),
         ];
         Refresh();
     }
+
+    public const string ParametersTitle = "Parameters";
+    public const string UserParamsTitle = "User params";
 
     public IReadOnlyList<MobileSetupEntry> Entries { get; }
 
@@ -86,7 +96,7 @@ public sealed partial class MobileSetupViewModel : ObservableObject
 
     public bool IsList => Current == null && !IsParameters;
 
-    public string Title => IsParameters ? "Parameters" : Current?.Title ?? "Setup";
+    public string Title => IsParameters ? (Parameters.UserOnly ? UserParamsTitle : ParametersTitle) : Current?.Title ?? "Setup";
 
     [ObservableProperty]
     private string _hint = "";
@@ -115,10 +125,12 @@ public sealed partial class MobileSetupViewModel : ObservableObject
         }
 
         Close();
-        if (entry.Title == "Parameters")
+        if (entry.Title is ParametersTitle or UserParamsTitle)
         {
+            Parameters.UserOnly = entry.Title == UserParamsTitle;
             Parameters.Reload();
             IsParameters = true;
+            OnPropertyChanged(nameof(Title));
             return;
         }
 
@@ -146,6 +158,8 @@ public sealed partial class MobileSetupViewModel : ObservableObject
     {
         if (IsList)
             return false;
+        if (IsParameters && Parameters.Back())
+            return true;
         Close();
         return true;
     }

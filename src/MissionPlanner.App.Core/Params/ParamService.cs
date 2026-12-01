@@ -49,7 +49,24 @@ public sealed partial class ParamService : ObservableObject
     [ObservableProperty]
     private bool _metadataLoaded;
 
-    public int Count => Snapshot().Count;
+    /// <summary>
+    /// How many parameters the vehicle has given. Asked several times a second (which pages are available):
+    /// only the count, never a sorted copy of the list.
+    /// </summary>
+    public int Count
+    {
+        get
+        {
+            try
+            {
+                return Session.Vehicle.param.Count;
+            }
+            catch (InvalidOperationException)
+            {
+                return 0; // the list is being replaced
+            }
+        }
+    }
 
     public bool HasParams => Count > 0;
 

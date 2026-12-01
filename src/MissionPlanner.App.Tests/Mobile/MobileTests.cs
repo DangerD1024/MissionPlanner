@@ -173,7 +173,8 @@ public class MobileTests
     {
         var services = FakeUi.Services(out _);
         var setup = new MobileSetupViewModel(services, new MobileParamsViewModel(services));
-        CollectionAssert.AreEqual(new[] { "Accelerometer", "Compass", "Radio", "Sensors", "Flight modes", "Failsafe", "Battery", "Frame", "Motor test", "Parameters" },
+        CollectionAssert.AreEqual(new[] { "Accelerometer", "Compass", "Radio", "Sensors", "Flight modes", "Failsafe", "Battery", "Frame", "Motor test",
+                "Servo output", "Extended tuning", "OSD", "MAVFTP", "User params", "Parameters" },
             setup.Entries.Select(e => e.Title).ToArray());
         Assert.IsTrue(setup.Entries.All(e => !e.IsAvailable));
         Assert.AreEqual("Connect to a vehicle to set it up.", setup.Hint);

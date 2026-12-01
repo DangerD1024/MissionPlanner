@@ -34,8 +34,12 @@
     <Compile Include="..\MissionPlanner.App\Controls\FlightPlan\PlanLayers.cs" Link="Shared\PlanLayers.cs" />
     <Compile Include="..\MissionPlanner.App\Controls\SetupScreens\RcBar.cs" Link="Shared\RcBar.cs" />
     <Compile Include="..\MissionPlanner.App\Controls\SetupScreens\VehicleOrientationGlyph.cs" Link="Shared\VehicleOrientationGlyph.cs" />
+    <Compile Include="..\MissionPlanner.App\Controls\SetupScreens\MotorDiagram.cs" Link="Shared\MotorDiagram.cs" />
+    <Compile Include="..\MissionPlanner.App\Controls\SetupScreens\OptionalHardware\OsdCanvas.cs" Link="Shared\OsdCanvas.cs" />
     <Compile Include="..\MissionPlanner.App\Controls\SetupScreens\Hardware\MotorLayoutView.cs" Link="Shared\MotorLayoutView.cs" />
     <Compile Include="..\MissionPlanner.App\Localization\TrExtension.cs" Link="Shared\TrExtension.cs" />
+    <!-- the frame drawings of Motor test and Servo output: inside the package, as a phone has no program folder -->
+    <EmbeddedResource Include="..\..\APMotorLayout.json" Link="Shared\APMotorLayout.json" LogicalName="APMotorLayout.json" />
     <Compile Include="..\MissionPlanner.App\Localization\LocalizationSetup.cs" Link="Shared\LocalizationSetup.cs" />
     <EmbeddedResource Include="..\MissionPlanner.App\Localization\*.json" Link="Shared\Localization\%(Filename).json"
                       LogicalName="MissionPlanner.App.Localization.%(Filename).json" />

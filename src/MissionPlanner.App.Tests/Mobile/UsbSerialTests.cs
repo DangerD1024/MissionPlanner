@@ -18,6 +18,7 @@ public class UsbSerialTests
     {
         Settings.Instance.Remove(MobileLinkViewModel.RecentKey);
         LinkFactory.UsbHost = null;
+        MissionPlanner.Utilities.Settings.Instance.Remove(MobileLinkViewModel.UsbAutoKey);
     }
 
     // --- devices as Android describes them
@@ -265,7 +266,7 @@ public class UsbSerialTests
         Assert.IsFalse(new MobileLinkViewModel(FakeUi.Services(out _)).Kinds.Any(k => k.Kind == LinkKind.Serial));
 
         var host = new FakeHost();
-        var vm = new MobileLinkViewModel(FakeUi.Services(out _), host);
+        var vm = new MobileLinkViewModel(FakeUi.Services(out _), host) { AutoConnectUsb = false };
         Assert.AreEqual(LinkKind.Serial, vm.Kinds[0].Kind);
         Assert.IsTrue(vm.IsUsb);
         Assert.IsFalse(vm.NeedsHost);
@@ -323,6 +324,54 @@ public class UsbSerialTests
         host.Devices_.Clear();
         Assert.IsFalse(await vm.ConnectAsync(LinkSpec.Serial("usb:0403:6015:0", 57600)));
         StringAssert.Contains(vm.Error, "not plugged in");
+    }
+
+    [TestMethod]
+    public void ConnectedUsbLinkIsNotTakenForUnplugged()
+    {
+        // the link monitor asks whether the port is still there: a "usb:" address is not a device file
+        var host = new FakeHost(Cube());
+        LinkFactory.UsbHost = host;
+        var address = UsbSerialProbe.Ports(host.Devices())[0].Address.ToString();
+        var spec = LinkSpec.Serial(address, 115200);
+        Assert.IsTrue(LinkHealth.SerialPortExists(address));
+        Assert.IsNull(LinkHealth.Check(spec, null));
+
+        host.Devices_.Clear();
+        Assert.IsFalse(LinkHealth.SerialPortExists(address), "unplugged");
+        StringAssert.Contains(LinkHealth.Check(spec, null), "disconnected");
+
+        Assert.IsTrue(LinkHealth.SerialPortExists("bt:00:11:22:33:44:55"), "Bluetooth: the link itself tells");
+    }
+
+    [TestMethod]
+    public void PluggingInAUsbDeviceConnectsUnlessSwitchedOff()
+    {
+        try
+        {
+            // the user says no to the USB permission: the attempt shows, and no link is opened
+            var host = new FakeHost { Allowed = false, Grant = false };
+            var vm = new MobileLinkViewModel(FakeUi.Services(out _), host);
+            Assert.IsTrue(vm.AutoConnectUsb, "on unless switched off");
+            host.Devices_.Add(Cube());
+            vm.RefreshUsb();
+            Assert.AreEqual(1, host.PermissionRequests, "plugged in: connecting, which asks for the device");
+            StringAssert.Contains(vm.Error, "not allowed");
+            Assert.AreEqual("115200", vm.Baud);
+
+            // switched off: plugging in only lists and selects the port
+            host = new FakeHost { Allowed = false, Grant = false };
+            vm = new MobileLinkViewModel(FakeUi.Services(out _), host) { AutoConnectUsb = false };
+            host.Devices_.Add(Cube());
+            vm.RefreshUsb();
+            Assert.AreEqual(0, host.PermissionRequests);
+            Assert.AreEqual("", vm.Error);
+            Assert.IsNotNull(vm.SelectedUsbPort);
+        }
+        finally
+        {
+            MissionPlanner.Utilities.Settings.Instance.Remove(MobileLinkViewModel.UsbAutoKey);
+        }
     }
 
     // --- fakes

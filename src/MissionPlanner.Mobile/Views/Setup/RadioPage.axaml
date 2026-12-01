@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:MissionPlanner.App.Core.ViewModels.SetupScreens"
+             xmlns:rm="using:MissionPlanner.App.Core.ViewModels.SetupScreens.RadioMapping"
              xmlns:cc="using:MissionPlanner.App.Controls.SetupScreens"
              xmlns:sv="using:MissionPlanner.Mobile.Views.Setup"
              xmlns:l="using:MissionPlanner.App.Localization"
@@ -8,6 +9,73 @@
              x:DataType="vm:RadioCalibrationViewModel">
   <ScrollViewer>
     <StackPanel Margin="12" Spacing="12" MaxWidth="760">
+
+      <!-- map channels: which channel each stick is on, and its direction (RCMAP_*, RCn_REVERSED) -->
+      <sv:StatusBanner DataContext="{Binding Mapping.Status}" />
+      <Border Classes="card" Background="{StaticResource WarnDim}" IsVisible="{Binding Mapping.RebootRequired}">
+        <StackPanel Spacing="8">
+          <TextBlock TextWrapping="Wrap"
+                     Text="{l:Tr 'Reboot required: the new channel mapping (RCMAP) takes effect after the autopilot restarts.'}" />
+          <Button HorizontalAlignment="Stretch" Content="{l:Tr 'Reboot autopilot'}" Command="{Binding Mapping.RebootCommand}" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card" DataContext="{Binding Mapping}" x:DataType="rm:RadioMappingViewModel" IsVisible="{Binding IsActive}">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="label" Text="{l:Tr 'MAP CHANNELS'}" />
+            <TextBlock Grid.Column="1" Classes="muted" FontSize="12" Text="{Binding ProgressText}" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding StepRows}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="rm:RcStepRow">
+                <Border Classes="chip" Classes.cur="{Binding IsCurrent}" Classes.done="{Binding IsDone}" Margin="0,0,6,6">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{l:TrBind {Binding Title}}" FontSize="12" />
+                    <TextBlock Text="{Binding Detail}" FontSize="12" Classes="muted" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="h2" Text="{l:TrBind {Binding StepTitle}}" />
+          <TextBlock Text="{l:TrBind {Binding Instruction}}" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold" />
+
+          <StackPanel Spacing="6" IsVisible="{Binding !IsReview}">
+            <TextBlock Text="{l:TrBind {Binding DetectText}}" Foreground="{StaticResource Accent}" TextWrapping="Wrap" />
+            <ProgressBar Minimum="0" Maximum="100" Value="{Binding HoldProgress}" Height="6" MinHeight="6" IsVisible="{Binding !IsCenterStep}" />
+            <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding !IsCenterStep}"
+                       Text="{l:Tr 'The channel that moves most is taken once the stick has been held still for a moment. ArduPilot expects high PWM for throttle up, yaw right and roll right, and low PWM for pitch forward; a channel moving the other way is set to reversed.'}" />
+          </StackPanel>
+
+          <StackPanel Spacing="6" IsVisible="{Binding IsReview}">
+            <ItemsControl ItemsSource="{Binding Summary}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="rm:RcMapSummaryRow">
+                  <Grid ColumnDefinitions="84,70,84,*" Margin="0,3">
+                    <TextBlock Text="{Binding Function}" FontWeight="SemiBold" />
+                    <TextBlock Grid.Column="1" Text="{Binding Channel}" />
+                    <TextBlock Grid.Column="2" Text="{Binding Direction}" />
+                    <TextBlock Grid.Column="3" Text="{Binding Change}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <Button Classes="primary" HorizontalAlignment="Stretch" Content="{l:Tr 'Next'}" Command="{Binding NextCommand}" IsVisible="{Binding IsCenterStep}" />
+          <Button Classes="primary" HorizontalAlignment="Stretch" Content="{l:Tr 'Write and continue…'}" Command="{Binding WriteCommand}" IsVisible="{Binding IsReview}" />
+          <Grid ColumnDefinitions="*,8,*">
+            <Button HorizontalAlignment="Stretch" Content="{l:Tr 'Back'}" Command="{Binding BackCommand}" IsEnabled="{Binding CanBack}" />
+            <Button Grid.Column="2" HorizontalAlignment="Stretch" Content="{l:Tr 'Cancel'}" Command="{Binding CancelCommand}" />
+          </Grid>
+        </StackPanel>
+      </Border>
 
       <!-- the sticks -->
       <Border Classes="card">
@@ -34,7 +102,9 @@
           </WrapPanel>
 
           <TextBlock Text="{l:TrBind {Binding Instruction}}" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" IsVisible="{Binding IsCapturing}" />
-          <Button Classes="primary" HorizontalAlignment="Stretch" Height="54" Content="{l:TrBind {Binding CalibrateButtonText}}" Command="{Binding CalibrateCommand}" />
+          <Button Classes="primary" HorizontalAlignment="Stretch" Height="54" Content="{l:TrBind {Binding CalibrateButtonText}}" Command="{Binding CalibrateCommand}"
+                  IsVisible="{Binding !Mapping.IsActive}" />
+          <Button HorizontalAlignment="Stretch" Content="{l:Tr 'Map channels…'}" Command="{Binding Mapping.StartCommand}" IsVisible="{Binding IsIdle}" />
           <Button HorizontalAlignment="Stretch" Content="{l:Tr 'Cancel'}" Command="{Binding CancelCalibrationCommand}" IsVisible="{Binding IsCapturing}" />
           <sv:StatusBanner DataContext="{Binding Status}" />
         </StackPanel>

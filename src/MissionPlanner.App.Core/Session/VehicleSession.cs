@@ -133,6 +133,7 @@ public sealed class VehicleSession : IAsyncDisposable
         }
 
         RaiseState();
+        Log.Info($"connect {spec} (parameters: {getParams})");
 
         var reporter = new BackgroundProgressReporter(progress, cancel);
 
@@ -197,17 +198,20 @@ public sealed class VehicleSession : IAsyncDisposable
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not ConnectException)
         {
+            Log.Warn($"connect {spec} failed", ex);
             await FailConnectAsync(stop).ConfigureAwait(false);
             if (spec.Kind == LinkKind.UdpListen && PortInUse(ex))
                 throw new ConnectException(PortInUseMessage(spec.Value), ex);
             throw new ConnectException(ex.Message, ex);
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Warn($"connect {spec} stopped: {ex.Message.Split('\n')[0]}", reporter.Error);
             await FailConnectAsync(stop).ConfigureAwait(false);
             throw;
         }
 
+        Log.Info($"connected {spec}: {Mav.MAVlist.Count} vehicle(s), sysid {Mav.sysidcurrent} compid {Mav.compidcurrent}");
         Link = spec;
         ConnectedAt = DateTime.Now;
         Interlocked.Exchange(ref _restartSentAt, 0);
@@ -258,6 +262,8 @@ public sealed class VehicleSession : IAsyncDisposable
 
     public async Task DisconnectAsync()
     {
+        if (State != LinkState.Disconnected)
+            Log.Info($"disconnect {Link} (asked by the app)");
         var stop = _stop;
         _stop = null;
         if (stop != null)
@@ -395,10 +401,14 @@ public sealed class VehicleSession : IAsyncDisposable
 
     public IReadOnlyList<MAVState> Vehicles => Mav.MAVlist.ToList();
 
+    private int _slowReads;
+
     private async Task ReadLoop(CancellationToken stop)
     {
         long lastHeartbeat = 0;
         long lastStreams = 0;
+        long lastLoop = 0;
+        var lastStep = "";
 
         while (!stop.IsCancellationRequested)
         {
@@ -426,10 +436,26 @@ public sealed class VehicleSession : IAsyncDisposable
 
                 var now = Environment.TickCount64;
 
+                // the reader was away from the port for a while (a slow write, a long update): telemetry stutters
+                if (lastLoop != 0 && now - lastLoop > 300 && State == LinkState.Connected && !Mav.giveComport && _slowReads < 60)
+                {
+                    _slowReads++;
+                    Log.Warn($"reader away for {now - lastLoop} ms (after: {lastStep})");
+                }
+
+                lastLoop = now;
+                lastStep = "idle";
                 if (now - lastHeartbeat >= 1000)
                 {
                     SendHeartbeats();
                     lastHeartbeat = now;
+                    var took = Environment.TickCount64 - now;
+                    lastStep = $"heartbeat {took} ms";
+                    if (took > 100 && _slowReads < 60)
+                    {
+                        _slowReads++;
+                        Log.Warn($"sending the heartbeat took {took} ms");
+                    }
                 }
 
                 // parameter, mission and log transfers read the port themselves while they hold it
@@ -448,14 +474,20 @@ public sealed class VehicleSession : IAsyncDisposable
                 }
 
                 if (read > 0)
+                {
                     _ioErrors = 0;
+                    lastStep = $"{read} packets in {Environment.TickCount64 - now} ms";
+                }
 
                 // keeps derived values current and re-requests telemetry streams when they lapse
                 if (now - lastStreams >= 200)
                 {
+                    var before = Environment.TickCount64;
                     foreach (var mav in Mav.MAVlist)
                         mav.cs.UpdateCurrentSettings(null, false, Mav, mav);
                     lastStreams = now;
+                    if (Environment.TickCount64 - before > 100)
+                        lastStep += $", state update {Environment.TickCount64 - before} ms";
                 }
 
                 if (read == 0)
@@ -536,6 +568,8 @@ public sealed class VehicleSession : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref _losing, 1) == 1)
             return;
+        Log.Warn($"link {Link} lost after {(DateTime.Now - ConnectedAt).TotalSeconds:0.0} s: {reason} " +
+                 $"(last packet {SinceLastPacket.TotalSeconds:0.0} s ago, read errors {_ioErrors})");
         var stop = _stop;
         _stop = null;
         stop?.Cancel();
