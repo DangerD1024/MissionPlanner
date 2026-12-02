@@ -210,7 +210,7 @@ public abstract partial class ParamPageViewModel : PageViewModel, IParamRowHost
         IsBusy = true;
         try
         {
-            var written = await ParamWriteFlow.WriteAsync(Services, _edits, s => StatusText = s);
+            var written = await ParamWriteFlow.WriteAsync(Services, _edits, s => StatusText = s, canSkipConfirm: true);
             foreach (var name in written)
             {
                 if (_rows.TryGetValue(name, out var row))

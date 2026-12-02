@@ -128,7 +128,7 @@
 
       <!-- connection -->
       <Border Classes="card">
-        <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+        <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
           <TextBlock Grid.ColumnSpan="2" Classes="h2" Text="{l:Tr 'Connection'}" Margin="0,0,0,10" />
           <TextBlock Grid.Row="1" Classes="label" Text="{l:Tr 'GCS ID'}" />
           <TextBox Grid.Row="1" Grid.Column="1" Width="90" HorizontalAlignment="Left"
@@ -145,8 +145,11 @@
           <TextBlock Grid.Row="8" Grid.Column="1" Classes="muted" FontSize="12" Margin="28,0,0,6" TextWrapping="Wrap"
                      Text="{l:Tr 'Reads the vehicle\'s mission into PLAN after connecting; planned points are not replaced without asking.'}" />
           <CheckBox Grid.Row="9" Grid.Column="1" Content="{l:Tr 'No RC receiver'}" IsChecked="{Binding NoRcReceiver}" />
-          <TextBlock Grid.Row="10" Grid.Column="1" Classes="muted" FontSize="12" Margin="28,0,0,0" TextWrapping="Wrap"
+          <TextBlock Grid.Row="10" Grid.Column="1" Classes="muted" FontSize="12" Margin="28,0,0,6" TextWrapping="Wrap"
                      Text="{l:Tr 'For vehicles flown without an RC receiver: no \'No RC Receiver\' warning on the HUD.'}" />
+          <CheckBox Grid.Row="11" Grid.Column="1" Content="{l:Tr 'Confirm parameter changes before writing'}" IsChecked="{Binding ConfirmParamWrites}" />
+          <TextBlock Grid.Row="12" Grid.Column="1" Classes="muted" FontSize="12" Margin="28,0,0,0" TextWrapping="Wrap"
+                     Text="{l:Tr 'The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don\'t ask again in that question.'}" />
         </Grid>
       </Border>
 

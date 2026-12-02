@@ -35,6 +35,62 @@ public class ParamWriteVehicleTests
     }
 
     [TestMethod]
+    [Timeout(60000)]
+    public async Task DontAskAgainWritesWithoutTheConfirmationFromThenOn()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        var dialogs = new FakeDialogs();
+        var services = new AppServices(new QuietDispatcher(), dialogs, new FakeWindows());
+
+        var accept = listener.AcceptTcpClientAsync();
+        var connecting = services.Session.ConnectAsync(LinkSpec.Tcp("127.0.0.1", port), getParams: false);
+        using var client = await accept;
+        listener.Stop();
+        await using var vehicle = new ParamVehicle(client.GetStream(), [("BATT_CAPACITY", 3300), ("WPNAV_SPEED", 1000)]);
+        await connecting;
+        var before = ParamWriteFlow.ConfirmWrites;
+        try
+        {
+            ParamWriteFlow.ConfirmWrites = true;
+            await services.Params.RefreshAsync();
+            var page = new FullParameterListViewModel(services);
+            await page.RebuildAsync();
+            page.Tick();
+
+            // ticked but cancelled: nothing is written and the question stays
+            Assert.IsTrue(await page.CommitEditAsync(page.AllRows.Single(r => r.Name == "BATT_CAPACITY"), "5200"));
+            dialogs.ConfirmAnswer = false;
+            dialogs.OptionAnswer = true;
+            await page.WriteCommand.ExecuteAsync(null);
+            Assert.IsTrue(vehicle.Sets.IsEmpty);
+            Assert.IsTrue(ParamWriteFlow.ConfirmWrites);
+            Assert.AreEqual(1, dialogs.Options.Count);
+
+            // ticked and confirmed: written, and remembered
+            dialogs.ConfirmAnswer = true;
+            await page.WriteCommand.ExecuteAsync(null);
+            Assert.AreEqual(5200f, vehicle.Value("BATT_CAPACITY"));
+            Assert.IsFalse(ParamWriteFlow.ConfirmWrites);
+            Assert.AreEqual(2, dialogs.Confirms.Count);
+
+            // the next write goes straight out
+            Assert.IsTrue(await page.CommitEditAsync(page.AllRows.Single(r => r.Name == "WPNAV_SPEED"), "800"));
+            await page.WriteCommand.ExecuteAsync(null);
+            Assert.AreEqual(800f, vehicle.Value("WPNAV_SPEED"));
+            Assert.AreEqual(2, dialogs.Confirms.Count);
+            Assert.AreEqual(0, page.PendingCount);
+        }
+        finally
+        {
+            ParamWriteFlow.ConfirmWrites = before;
+            await services.Session.DisconnectAsync();
+        }
+    }
+
+    [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
     public async Task WritesConfirmedEditsInOrderAndUpdatesTheRows()
     {

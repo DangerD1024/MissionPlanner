@@ -20,6 +20,7 @@ public static partial class UiStringScanner
         ["L.N"] = [0],
         ["ShowMessageAsync"] = [0, 1],
         ["ConfirmAsync"] = [0, 1, 2],
+        ["ConfirmWithOptionAsync"] = [0, 1, 2, 3],
         ["PromptAsync"] = [0, 1],
         ["OpenFileAsync"] = [0],
         ["SaveFileAsync"] = [0],
@@ -35,7 +36,7 @@ public static partial class UiStringScanner
     [GeneratedRegex(@"\{l:Tr\s+")]
     private static partial Regex XamlTr();
 
-    [GeneratedRegex(@"(?<!\w)(L\.Tr|L\.Format|L\.N|ShowMessageAsync|ConfirmAsync|PromptAsync|OpenFileAsync|SaveFileAsync|PickFolderAsync|Notify|Item|FileFilter|Page|Header|:\s*base)\s*\(")]
+    [GeneratedRegex(@"(?<!\w)(L\.Tr|L\.Format|L\.N|ShowMessageAsync|ConfirmAsync|ConfirmWithOptionAsync|PromptAsync|OpenFileAsync|SaveFileAsync|PickFolderAsync|Notify|Item|FileFilter|Page|Header|:\s*base)\s*\(")]
     private static partial Regex CSharpCall();
 
     /// <summary>The texts of the <c>{l:Tr ...}</c> extensions in a XAML file.</summary>

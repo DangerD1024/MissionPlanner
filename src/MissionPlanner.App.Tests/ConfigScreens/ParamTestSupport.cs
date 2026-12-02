@@ -45,6 +45,19 @@ internal sealed class FakeDialogs : IDialogService
         return Task.FromResult(ConfirmAnswer);
     }
 
+    /// <summary>What the "Don't ask again" box shows when the confirmation closes.</summary>
+    public bool OptionAnswer { get; set; }
+
+    /// <summary>The check box texts of the confirmations that had one.</summary>
+    public List<string> Options { get; } = new();
+
+    public Task<(bool Ok, bool Checked)> ConfirmWithOptionAsync(string title, string message, string confirmText, string optionText)
+    {
+        Confirms.Add((title, message));
+        Options.Add(optionText);
+        return Task.FromResult((ConfirmAnswer, OptionAnswer));
+    }
+
     public Task<string?> PromptAsync(string title, string message, string initialValue = "") => Task.FromResult<string?>(null);
 
     public Task<string?> OpenFileAsync(string title, params FileFilter[] filters) => Task.FromResult(OpenPath);

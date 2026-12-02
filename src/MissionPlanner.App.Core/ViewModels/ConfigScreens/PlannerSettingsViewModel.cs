@@ -339,6 +339,7 @@ public sealed partial class PlannerSettingsViewModel : PageViewModel
         _esp32RtsFix = ConnectOptions.Esp32RtsFix;
         _loadWaypointsOnConnect = ConnectOptions.LoadWaypoints;
         _noRcReceiver = ConnectOptions.NoRcReceiver;
+        _confirmParamWrites = ParamWriteFlow.ConfirmWrites;
 
         _logDirectory = Settings.Instance.LogDir;
 
@@ -445,6 +446,12 @@ public sealed partial class PlannerSettingsViewModel : PageViewModel
     /// <summary>The vehicle flies without an RC receiver: no "No RC Receiver" warning (norcreceiver).</summary>
     [ObservableProperty]
     private bool _noRcReceiver;
+
+    /// <summary>The parameter pages list the changes and ask before writing; off after "Don't ask again".</summary>
+    [ObservableProperty]
+    private bool _confirmParamWrites;
+
+    partial void OnConfirmParamWritesChanged(bool value) => StoreFlag(ParamWriteFlow.ConfirmKey, value);
 
     partial void OnResetOnConnectChanged(bool value) => StoreFlag(ConnectOptions.ResetOnConnectKey, value);
 

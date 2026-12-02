@@ -26,12 +26,28 @@ public static class ParamWriteFlow
                string.Join("\n", lines.Take(MaxListed)) + $"\n... and {lines.Count - MaxListed} more";
     }
 
+    /// <summary>"False" once "Don't ask again" was ticked in the confirmation of the parameter pages.</summary>
+    public const string ConfirmKey = "next_param_confirm_write";
+
+    /// <summary>Whether the parameter pages list the changes and ask before writing (on by default).</summary>
+    public static bool ConfirmWrites
+    {
+        get => MissionPlanner.Utilities.Settings.Instance.GetBoolean(ConfirmKey, true);
+        set
+        {
+            MissionPlanner.Utilities.Settings.Instance[ConfirmKey] = value.ToString();
+            MissionPlanner.Utilities.Settings.Instance.Save();
+        }
+    }
+
     /// <summary>
     /// Asks, writes every pending edit and removes the ones that were written from
     /// <paramref name="edits"/>. Returns the names written (empty when nothing was written).
-    /// Call on the UI thread.
+    /// Call on the UI thread. With <paramref name="canSkipConfirm"/> the confirmation offers
+    /// "Don't ask again" and is left out once that was ticked (<see cref="ConfirmWrites"/>).
     /// </summary>
-    public static async Task<IReadOnlyCollection<string>> WriteAsync(AppServices s, ParamEditBuffer edits, Action<string>? status = null)
+    public static async Task<IReadOnlyCollection<string>> WriteAsync(AppServices s, ParamEditBuffer edits, Action<string>? status = null,
+        bool canSkipConfirm = false)
     {
         if (edits.Count == 0)
         {
@@ -46,8 +62,20 @@ public static class ParamWriteFlow
         }
 
         var lines = edits.Describe(s.Params.Get);
-        if (!await s.Dialogs.ConfirmAsync("Confirm Parameter Changes", ConfirmText(lines), "Write"))
-            return [];
+        if (!canSkipConfirm)
+        {
+            if (!await s.Dialogs.ConfirmAsync("Confirm Parameter Changes", ConfirmText(lines), "Write"))
+                return [];
+        }
+        else if (ConfirmWrites)
+        {
+            var (ok, dontAsk) = await s.Dialogs.ConfirmWithOptionAsync("Confirm Parameter Changes", ConfirmText(lines), "Write",
+                "Don't ask again, just write");
+            if (!ok)
+                return [];
+            if (dontAsk)
+                ConfirmWrites = false;
+        }
 
         var values = new Dictionary<string, double>(edits.Pending, StringComparer.Ordinal);
         // "Writing NAME (40%)" in the page's status line while the busy bar runs

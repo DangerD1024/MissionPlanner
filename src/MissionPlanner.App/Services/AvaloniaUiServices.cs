@@ -33,13 +33,19 @@ public sealed class DialogService : IDialogService
 
     public async Task<bool> ConfirmAsync(string title, string message, string confirmText = "OK")
     {
-        var (ok, _) = await ShowAsync(title, message, MessageKind.Info, input: null, ok: confirmText, cancel: "Cancel");
+        var (ok, _, _) = await ShowAsync(title, message, MessageKind.Info, input: null, ok: confirmText, cancel: "Cancel");
         return ok;
+    }
+
+    public async Task<(bool Ok, bool Checked)> ConfirmWithOptionAsync(string title, string message, string confirmText, string optionText)
+    {
+        var (ok, _, ticked) = await ShowAsync(title, message, MessageKind.Info, input: null, ok: confirmText, cancel: "Cancel", option: optionText);
+        return (ok, ticked);
     }
 
     public async Task<string?> PromptAsync(string title, string message, string initialValue = "")
     {
-        var (ok, text) = await ShowAsync(title, message, MessageKind.Info, input: initialValue, ok: "OK", cancel: "Cancel");
+        var (ok, text, _) = await ShowAsync(title, message, MessageKind.Info, input: initialValue, ok: "OK", cancel: "Cancel");
         return ok ? text : null;
     }
 
@@ -86,8 +92,8 @@ public sealed class DialogService : IDialogService
             ? null
             : filters.Select(f => new FilePickerFileType(L.Tr(f.Name)) { Patterns = f.Extensions.Select(e => "*." + e).ToList() }).ToList();
 
-    private static async Task<(bool Ok, string? Text)> ShowAsync(string title, string message, MessageKind kind, string? input,
-        string ok, string? cancel)
+    private static async Task<(bool Ok, string? Text, bool Checked)> ShowAsync(string title, string message, MessageKind kind, string? input,
+        string ok, string? cancel, string? option = null)
     {
         var accent = kind switch
         {
@@ -99,6 +105,7 @@ public sealed class DialogService : IDialogService
         // view-models pass English; the dialog shows it in the current language
         (title, message, ok, cancel) = (L.Tr(title), L.Tr(message), L.Tr(ok), cancel == null ? null : L.Tr(cancel));
 
+        CheckBox? check = option == null ? null : new CheckBox { Content = L.Tr(option) };
         TextBox? box = input == null ? null : new TextBox { Text = input, MinWidth = 320 };
         var okButton = new Button { Content = ok, IsDefault = true, MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
         okButton.Classes.Add("accent");
@@ -117,6 +124,8 @@ public sealed class DialogService : IDialogService
         body.Children.Add(new SelectableTextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 });
         if (box != null)
             body.Children.Add(box);
+        if (check != null)
+            body.Children.Add(check);
         body.Children.Add(buttons);
 
         var window = new Window
@@ -152,6 +161,6 @@ public sealed class DialogService : IDialogService
             await closed.Task;
         }
 
-        return (result, box?.Text);
+        return (result, box?.Text, check?.IsChecked == true);
     }
 }

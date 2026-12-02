@@ -28,6 +28,13 @@ public interface IDialogService
 
     Task<bool> ConfirmAsync(string title, string message, string confirmText = "OK");
 
+    /// <summary>
+    /// A confirmation with a check box under the message ("Don't ask again"). <c>Checked</c> is what the
+    /// box showed when the dialog closed. A UI without the check box asks plainly and never reports it ticked.
+    /// </summary>
+    async Task<(bool Ok, bool Checked)> ConfirmWithOptionAsync(string title, string message, string confirmText, string optionText) =>
+        (await ConfirmAsync(title, message, confirmText), false);
+
     /// <summary>Returns null when cancelled.</summary>
     Task<string?> PromptAsync(string title, string message, string initialValue = "");
 
