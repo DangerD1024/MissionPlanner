@@ -140,6 +140,18 @@ public sealed class MapView : Control
     // two-finger pinch on a touch screen: the fingers down, and the spread and zoom when it began
     private readonly Dictionary<long, Point> _touches = new();
     private bool _pinching;
+    private Point _pinchLastMid;
+
+    // smooth zoom: the drawn map scaled about an anchor between whole zoom levels (a pinch in progress, or the
+    // animation after a zoom step), eased back to 1
+    private const double ZoomAnimationMs = 200;
+    private double _visualScale = 1;
+    private Point _scaleAnchor;
+    private double _animFrom = 1;
+    private DateTime _animStart;
+    private bool _animating;
+    private bool _zoomFromGesture;
+    private Point? _nextZoomAnchor;
     private double _pinchStartSpread;
     private int _pinchStartZoom;
 
@@ -258,10 +270,21 @@ public sealed class MapView : Control
         var vp = new MapViewport(proj, zoom, originX, originY, size);
         _lastViewport = vp;
 
-        var minTx = (long)Math.Floor(originX / tw);
-        var maxTx = (long)Math.Floor((originX + size.Width) / tw);
-        var minTy = Math.Max(0, (long)Math.Floor(originY / th));
-        var maxTy = Math.Min(maxTile.Height, (long)Math.Floor((originY + size.Height) / th));
+        // while scaled (smooth zoom) the area shown is the screen seen through the inverse scale about the anchor
+        var s = _visualScale;
+        var visLeft = _scaleAnchor.X - _scaleAnchor.X / s;
+        var visTop = _scaleAnchor.Y - _scaleAnchor.Y / s;
+        var visRight = visLeft + size.Width / s;
+        var visBottom = visTop + size.Height / s;
+        using var scaled = s != 1
+            ? context.PushTransform(Matrix.CreateTranslation(-_scaleAnchor.X, -_scaleAnchor.Y) * Matrix.CreateScale(s, s) *
+                                    Matrix.CreateTranslation(_scaleAnchor.X, _scaleAnchor.Y))
+            : default(DrawingContext.PushedState?);
+
+        var minTx = (long)Math.Floor((originX + visLeft) / tw);
+        var maxTx = (long)Math.Floor((originX + visRight) / tw);
+        var minTy = Math.Max(0, (long)Math.Floor((originY + visTop) / th));
+        var maxTy = Math.Min(maxTile.Height, (long)Math.Floor((originY + visBottom) / th));
 
         // past the provider's deepest level, each tile is a part of a deeper-level tile, enlarged
         var tileZoom = Math.Min(zoom, MapZoom.TileMax(provider));
@@ -278,6 +301,13 @@ public sealed class MapView : Control
                 var entry = GetOrRequest(provider, new TileKey(provider.DbId, tileZoom, wx >> shift, ty >> shift));
                 // a half-pixel overlap hides seams left by display scaling
                 var dest = new Rect(tx * tw - originX, ty * th - originY, tw + 0.5, th + 0.5);
+                if (entry.Layers.Length == 0)
+                {
+                    // not loaded yet: a cached tile of a lower level, enlarged, instead of a blank square
+                    DrawFromLowerLevel(context, provider, zoom, tileZoom - 1, wx, ty, dest);
+                    continue;
+                }
+
                 if (shift == 0)
                 {
                     foreach (var layer in entry.Layers)
@@ -337,6 +367,15 @@ public sealed class MapView : Control
             // start the provider's version/metadata lookup before the first tiles are requested
             Task.Run(() => MapTiles.PrepareProvider(selected));
         }
+
+        if (change.Property == ZoomProperty && !_zoomFromGesture && change.OldValue is int oldZoom && change.NewValue is int newZoom &&
+            ClampZoom(newZoom) == newZoom)
+        {
+            // a step from the buttons, the wheel or the view model: ease into it (about the cursor for the wheel)
+            AnimateZoomStep(newZoom - oldZoom, _nextZoomAnchor ?? new Point(Bounds.Width / 2, Bounds.Height / 2));
+        }
+
+        _nextZoomAnchor = null;
 
         if (change.Property == ZoomProperty || change.Property == ProviderProperty)
         {
@@ -452,7 +491,7 @@ public sealed class MapView : Control
         {
             // the pinch ends with its fingers; a finger left down neither pans nor clicks
             if (_touches.Count < 2)
-                _pinching = false;
+                EndPinch();
             e.Pointer.Capture(null);
             e.Handled = true;
             return;
@@ -482,8 +521,8 @@ public sealed class MapView : Control
     {
         base.OnPointerCaptureLost(e);
         // a touch cancelled by the system (a gesture, the app going to the background)
-        if (_touches.Remove(e.Pointer.Id) && _touches.Count < 2)
-            _pinching = false;
+        if (_touches.Remove(e.Pointer.Id) && _touches.Count < 2 && _pinching)
+            EndPinch();
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
@@ -493,8 +532,11 @@ public sealed class MapView : Control
         if (provider == null || e.Delta.Y == 0)
             return;
 
-        if (ZoomAbout(e.GetPosition(this), Zoom + Math.Sign(e.Delta.Y)))
+        var at = e.GetPosition(this);
+        _nextZoomAnchor = at;
+        if (ZoomAbout(at, Zoom + Math.Sign(e.Delta.Y)))
             e.Handled = true;
+        _nextZoomAnchor = null;
     }
 
     /// <summary>Changes the zoom keeping the map point under <paramref name="at"/> where it is.</summary>
@@ -535,21 +577,83 @@ public sealed class MapView : Control
         _pressAt = null;
         _dragItem = null;
         _panning = false;
-        _pinchStartSpread = Math.Max(1, TouchSpread().Spread);
+        var (mid, spread) = TouchSpread();
+        _pinchStartSpread = Math.Max(1, spread) / _visualScale;
         _pinchStartZoom = Zoom;
+        _pinchLastMid = mid;
+        _animating = false;
     }
 
-    /// <summary>One zoom level for each doubling (or halving) of the distance between the fingers.</summary>
+    /// <summary>
+    /// The map follows the fingers: the zoom changes continuously (one level for each doubling of the distance
+    /// between them), shown by scaling the drawn map between whole levels, and moving both fingers pans it.
+    /// </summary>
     private void Pinch()
     {
-        if (_touches.Count < 2)
+        if (_touches.Count < 2 || Provider is not { } provider)
             return;
         var (mid, spread) = TouchSpread();
-        var target = _pinchStartZoom + (int)Math.Round(Math.Log2(Math.Max(1, spread) / _pinchStartSpread));
-        if (target != Zoom)
+
+        // pan by the fingers' middle point, in the map's own pixels at the current scale
+        var move = mid - _pinchLastMid;
+        _pinchLastMid = mid;
+        if (move.X != 0 || move.Y != 0)
         {
-            ZoomAbout(mid, target);
-            UserPanned?.Invoke(this, EventArgs.Empty);
+            var c = provider.Projection.FromLatLngToPixel(CenterLat, CenterLng, Zoom);
+            SetCenter(provider.Projection.FromPixelToLatLng(
+                new GPoint(c.X - (long)Math.Round(move.X / _visualScale), c.Y - (long)Math.Round(move.Y / _visualScale)), Zoom));
+        }
+
+        var wanted = _pinchStartZoom + Math.Log2(Math.Max(1, spread) / _pinchStartSpread);
+        var level = ClampZoom((int)Math.Round(wanted));
+        if (level != Zoom)
+        {
+            _zoomFromGesture = true;
+            try
+            {
+                ZoomAbout(mid, level);
+            }
+            finally
+            {
+                _zoomFromGesture = false;
+            }
+        }
+
+        // what is left between whole levels is drawn as a scale (limited past the deepest / widest level)
+        _visualScale = Math.Clamp(Math.Pow(2, wanted - level), 0.5, 2);
+        _scaleAnchor = mid;
+        InvalidateVisual();
+        UserPanned?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The pinch ended: settle on the nearest whole level.</summary>
+    private void EndPinch()
+    {
+        _pinching = false;
+        if (_visualScale == 1 || TopLevel.GetTopLevel(this) is not { } top)
+            return;
+        var levels = (int)Math.Round(Math.Log2(_visualScale));
+        if (levels != 0 && ClampZoom(Zoom + levels) != Zoom)
+        {
+            _zoomFromGesture = true;
+            try
+            {
+                ZoomAbout(_scaleAnchor, Zoom + levels);
+            }
+            finally
+            {
+                _zoomFromGesture = false;
+            }
+
+            _visualScale *= Math.Pow(2, -levels);
+        }
+
+        _animFrom = _visualScale;
+        _animStart = DateTime.UtcNow;
+        if (!_animating)
+        {
+            _animating = true;
+            top.RequestAnimationFrame(AnimationFrame);
         }
     }
 
@@ -755,6 +859,72 @@ public sealed class MapView : Control
             entry.DecodedFrom = encoded;
             return result;
         }
+    }
+
+    /// <summary>
+    /// The nearest cached tile at <paramref name="fromLevel"/> or below (up to 6 levels) that covers display tile
+    /// (<paramref name="wx"/>, <paramref name="ty"/>) at <paramref name="zoom"/>, its part drawn enlarged into
+    /// <paramref name="dest"/>. Nothing is requested: it only fills the gap until the right tile arrives.
+    /// </summary>
+    private void DrawFromLowerLevel(DrawingContext context, GMapProvider provider, int zoom, int fromLevel, long wx, long ty, Rect dest)
+    {
+        for (var level = fromLevel; level >= Math.Max(0, fromLevel - 6); level--)
+        {
+            var up = zoom - level;
+            if (up <= 0 || up > 30)
+                continue;
+            if (!_tiles.TryGetValue(new TileKey(provider.DbId, level, wx >> up, ty >> up), out var cached) || cached.Layers.Length == 0)
+                continue;
+            cached.LastUsed = _frame;
+            var parts = 1L << up;
+            using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+            {
+                foreach (var layer in cached.Layers)
+                {
+                    var pw = (double)layer.PixelSize.Width / parts;
+                    var ph = (double)layer.PixelSize.Height / parts;
+                    context.DrawImage(layer, new Rect(Mod(wx, parts) * pw, Mod(ty, parts) * ph, pw, ph), dest);
+                }
+            }
+
+            return;
+        }
+    }
+
+    /// <summary>Zoom changed by <paramref name="levels"/> (positive: in): the old picture eases into the new one.</summary>
+    private void AnimateZoomStep(int levels, Point anchor)
+    {
+        if (levels == 0 || Math.Abs(levels) > 4 || TopLevel.GetTopLevel(this) is not { } top)
+            return;
+        // what was on screen, expressed at the new level, then eased to the real size
+        _animFrom = Math.Clamp(_visualScale * Math.Pow(2, -levels), 1.0 / 16, 16);
+        _visualScale = _animFrom;
+        _scaleAnchor = anchor;
+        _animStart = DateTime.UtcNow;
+        if (_animating)
+            return;
+        _animating = true;
+        top.RequestAnimationFrame(AnimationFrame);
+    }
+
+    private void AnimationFrame(TimeSpan _)
+    {
+        if (!_animating)
+            return;
+        var t = Math.Clamp((DateTime.UtcNow - _animStart).TotalMilliseconds / ZoomAnimationMs, 0, 1);
+        var eased = 1 - Math.Pow(1 - t, 3);
+        // geometric between the start and 1, so the speed looks even whatever the direction
+        _visualScale = t >= 1 ? 1 : Math.Pow(_animFrom, 1 - eased);
+        InvalidateVisual();
+        if (t >= 1 || _pinching)
+        {
+            _animating = false;
+            if (!_pinching)
+                _visualScale = 1;
+            return;
+        }
+
+        TopLevel.GetTopLevel(this)?.RequestAnimationFrame(AnimationFrame);
     }
 
     private TileEntry GetOrRequest(GMapProvider provider, TileKey key)
