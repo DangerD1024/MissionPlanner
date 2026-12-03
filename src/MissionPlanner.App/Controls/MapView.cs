@@ -303,8 +303,11 @@ public sealed class MapView : Control
                 var dest = new Rect(tx * tw - originX, ty * th - originY, tw + 0.5, th + 0.5);
                 if (entry.Layers.Length == 0)
                 {
-                    // not loaded yet: a cached tile of a lower level, enlarged, instead of a blank square
+                    // not loaded yet: what is cached instead of a blank square — a lower level enlarged (after
+                    // zooming in), with the tiles of the deeper levels just seen shrunk over it (after zooming out)
                     DrawFromLowerLevel(context, provider, zoom, tileZoom - 1, wx, ty, dest);
+                    if (shift == 0)
+                        DrawFromHigherLevels(context, provider, zoom, wx, ty, dest);
                     continue;
                 }
 
@@ -888,6 +891,34 @@ public sealed class MapView : Control
             }
 
             return;
+        }
+    }
+
+    /// <summary>
+    /// The cached tiles one and two levels deeper that cover display tile (<paramref name="wx"/>, <paramref name="ty"/>),
+    /// each shrunk into its place in <paramref name="dest"/> (the view just zoomed out from). Nothing is requested.
+    /// </summary>
+    private void DrawFromHigherLevels(DrawingContext context, GMapProvider provider, int zoom, long wx, long ty, Rect dest)
+    {
+        var deepest = MapZoom.TileMax(provider);
+        for (var down = 1; down <= 2 && zoom + down <= deepest; down++)
+        {
+            var n = 1L << down;
+            var w = dest.Width / n;
+            var h = dest.Height / n;
+            for (long cy = 0; cy < n; cy++)
+            {
+                for (long cx = 0; cx < n; cx++)
+                {
+                    if (!_tiles.TryGetValue(new TileKey(provider.DbId, zoom + down, wx * n + cx, ty * n + cy), out var child) ||
+                        child.Layers.Length == 0)
+                        continue;
+                    child.LastUsed = _frame;
+                    var r = new Rect(dest.X + cx * w, dest.Y + cy * h, w + 0.5, h + 0.5);
+                    foreach (var layer in child.Layers)
+                        context.DrawImage(layer, new Rect(0, 0, layer.PixelSize.Width, layer.PixelSize.Height), r);
+                }
+            }
         }
     }
 
