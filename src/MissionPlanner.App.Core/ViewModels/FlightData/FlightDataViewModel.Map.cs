@@ -65,7 +65,7 @@ public sealed partial class FlightDataViewModel
 
     partial void OnSelectedMapProviderChanged(MapProviderOption value)
     {
-        MaxZoom = value.Provider.MaxZoom ?? 20;
+        MaxZoom = Maps.MapZoom.MaxFor(value.Provider);
         if (Zoom > MaxZoom)
             Zoom = MaxZoom;
         Settings.Instance["MapType"] = value.Name;
@@ -101,6 +101,20 @@ public sealed partial class FlightDataViewModel
             WaypointNumbers = Enumerable.Range(0, count + 1).ToArray();
             SelectedWaypoint = Math.Clamp(keep, 0, count);
         }
+    }
+
+    private int _vehicleMissionSignature;
+    private double _waypointRadius;
+
+    /// <summary>The waypoint radius in metres as the vehicle's parameters give it (Plane / Rover, Copter, newer Copter).</summary>
+    private double WaypointRadiusParam()
+    {
+        var p = Services.Params;
+        if (p.Get("WP_RADIUS") is { } wr && wr > 0)
+            return wr;
+        if (p.Get("WPNAV_RADIUS") is { } wn && wn > 0)
+            return wn / 100.0;
+        return p.Get("WP_RADIUS_M") is { } wm && wm > 0 ? wm : 0;
     }
 
     private void UpdateMap(MAVState vehicle, CurrentState cs)
@@ -152,10 +166,22 @@ public sealed partial class FlightDataViewModel
             c |= Set(ref m.GuidedAlt, guided.z * CurrentState.multiplieralt);
         }
 
+        // the mission the vehicle reported (also from a replayed log) and its waypoint radius
+        var wps = vehicle.wps;
+        var signature = HashCode.Combine(wps.Count, wps.Sum(kv => (long)kv.Key * 31 + kv.Value.x + kv.Value.y + kv.Value.command));
+        var radius = WaypointRadiusParam();
+        if (signature != _vehicleMissionSignature || radius != _waypointRadius)
+        {
+            _vehicleMissionSignature = signature;
+            _waypointRadius = radius;
+            _missionDirty = true;
+        }
+
         if (_missionDirty)
         {
             _missionDirty = false;
-            m.Mission = MissionOverlay.Build(Services.Mission, m.HasHome ? new TrackPoint(m.HomeLat, m.HomeLng) : null);
+            m.Mission = MissionOverlay.Build(Services.Mission, m.HasHome ? new TrackPoint(m.HomeLat, m.HomeLng) : null,
+                MissionOverlay.VehicleMission(wps), radius);
             RebuildMissionProgress();
             c = true;
         }

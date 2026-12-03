@@ -75,7 +75,7 @@ public sealed record FencePolygon(IReadOnlyList<TrackPoint> Points, bool Inclusi
 /// (never per frame): route through the navigation items, legs to and from home, markers,
 /// fence polygons and circles, rally points.
 /// </summary>
-public sealed class MissionOverlay
+public sealed record MissionOverlay
 {
     public static readonly MissionOverlay Empty = new();
 
@@ -89,15 +89,37 @@ public sealed class MissionOverlay
 
     public IReadOnlyList<FenceCircle> FenceCircles { get; init; } = [];
 
+    /// <summary>The vehicle's waypoint radius in metres (WP_RADIUS...), drawn around each waypoint; 0 for none.</summary>
+    public double WaypointRadius { get; init; }
+
     public bool IsEmpty => Route.Count == 0 && Markers.Count == 0 && FencePolygons.Count == 0 && FenceCircles.Count == 0;
 
-    public static MissionOverlay Build(MissionStore store, TrackPoint? vehicleHome)
+    public static MissionOverlay Build(MissionStore store, TrackPoint? vehicleHome, IReadOnlyList<PlanItem>? vehicleMission = null,
+        double waypointRadius = 0)
     {
         TrackPoint? home = vehicleHome ?? (store.HomeSet && (store.HomeLat != 0 || store.HomeLng != 0)
             ? new TrackPoint(store.HomeLat, store.HomeLng)
             : null);
-        return Build(home, store.Mission.Select(Plain).ToList(), store.Fence.Select(Plain).ToList(), store.Rally.Select(Plain).ToList());
+        // nothing planned here (a log being replayed, or a mission another GCS wrote): the mission the
+        // vehicle reported on the link, as Mission Planner's DATA map shows it
+        var mission = store.Mission.Count == 0 && vehicleMission is { Count: > 0 }
+            ? vehicleMission
+            : store.Mission.Select(Plain).ToList();
+        return Build(home, mission, store.Fence.Select(Plain).ToList(), store.Rally.Select(Plain).ToList()) with
+        {
+            WaypointRadius = waypointRadius > 0 ? waypointRadius : 0,
+        };
     }
+
+    /// <summary>
+    /// The mission items the link saw (MAV.wps: filled whenever the mission goes over the link, also
+    /// from a log being replayed), without the home entry (seq 0).
+    /// </summary>
+    public static IReadOnlyList<PlanItem> VehicleMission(IReadOnlyDictionary<int, MAVLink.mavlink_mission_item_int_t> wps) =>
+        wps.Where(kv => kv.Key > 0)
+            .OrderBy(kv => kv.Key)
+            .Select(kv => new PlanItem((MAVLink.MAV_CMD)kv.Value.command, kv.Value.param1, kv.Value.x / 1e7, kv.Value.y / 1e7))
+            .ToList();
 
     /// <summary>The pure part, for tests: items as (command, p1, lat, lng).</summary>
     public static MissionOverlay Build(TrackPoint? home, IReadOnlyList<PlanItem> mission, IReadOnlyList<PlanItem> fence,
@@ -280,6 +302,9 @@ public sealed class FlightMapModel
 
     /// <summary>ADS-B traffic (ADSB_VEHICLE), refreshed at 2 Hz; stale contacts are flagged.</summary>
     public IReadOnlyList<AdsbContact> Traffic = [];
+
+    /// <summary>Objects in the vehicle's avoidance database (OA_DB), reported within the last 10 s.</summary>
+    public IReadOnlyList<OaObstacle> Obstacles = [];
 
     /// <summary>Photos of this flight (CAMERA_FEEDBACK) and whether their footprints are drawn.</summary>
     public IReadOnlyList<PhotoFootprint> Photos = [];

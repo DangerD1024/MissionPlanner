@@ -190,6 +190,9 @@ public sealed class MissionLayer(FlightMapModel model) : MapLayer
     private static readonly IBrush ExclusionFill = new SolidColorBrush(Color.FromArgb(40, 255, 0, 0));
     private static readonly IPen CircleInclusionPen = new Pen(new SolidColorBrush(Color.Parse("#4fa3e3")), 2, new DashStyle([5, 3], 0));
 
+    // Mission Planner's red waypoint-radius circles
+    private static readonly IPen WaypointRadiusPen = new Pen(new SolidColorBrush(Color.FromArgb(200, 255, 40, 40)), 1.5);
+
     private static readonly IBrush WaypointBrush = new SolidColorBrush(Color.Parse("#ffd21f"));
     private static readonly IBrush CurrentBrush = new SolidColorBrush(Color.Parse("#8cc63f"));
     private static readonly IBrush OtherBrush = new SolidColorBrush(Color.Parse("#9aa4b0"));
@@ -248,6 +251,21 @@ public sealed class MissionLayer(FlightMapModel model) : MapLayer
 
             ctx.DrawGeometry(null, RouteHalo, g);
             ctx.DrawGeometry(null, RoutePen, g);
+        }
+
+        if (m.WaypointRadius > 0)
+        {
+            foreach (var marker in m.Markers)
+            {
+                if (marker.Kind != MissionMarkerKind.Waypoint)
+                    continue;
+                var p = vp.ToScreen(marker.Lat, marker.Lng);
+                var r = m.WaypointRadius / vp.MetersPerPixel(marker.Lat);
+                // off screen, or too small to tell from the marker
+                if (r < 12 || p.X < -r || p.Y < -r || p.X > vp.Size.Width + r || p.Y > vp.Size.Height + r)
+                    continue;
+                ctx.DrawEllipse(null, WaypointRadiusPen, p, r, r);
+            }
         }
 
         var current = model.CurrentWp;

@@ -204,7 +204,7 @@ public sealed class MapView : Control
         var maxLat = points.Max(p => p.Lat);
         var minLng = points.Min(p => p.Lng);
         var maxLng = points.Max(p => p.Lng);
-        var zoom = Math.Min(maxZoom, provider.MaxZoom ?? 20);
+        var zoom = Math.Min(maxZoom, MapZoom.MaxFor(provider));
         for (; zoom > 2; zoom--)
         {
             var a = provider.Projection.FromLatLngToPixel(maxLat, minLng, zoom);
@@ -244,6 +244,11 @@ public sealed class MapView : Control
         var minTy = Math.Max(0, (long)Math.Floor(originY / th));
         var maxTy = Math.Min(maxTile.Height, (long)Math.Floor((originY + size.Height) / th));
 
+        // past the provider's deepest level, each tile is a part of a deeper-level tile, enlarged
+        var tileZoom = Math.Min(zoom, MapZoom.TileMax(provider));
+        var shift = zoom - tileZoom;
+        var parts = 1L << shift;
+
         _frame++;
         for (var ty = minTy; ty <= maxTy; ty++)
         {
@@ -251,11 +256,22 @@ public sealed class MapView : Control
             {
                 // wrap around the antimeridian
                 var wx = Mod(tx, maxTile.Width + 1);
-                var entry = GetOrRequest(provider, new TileKey(provider.DbId, zoom, wx, ty));
+                var entry = GetOrRequest(provider, new TileKey(provider.DbId, tileZoom, wx >> shift, ty >> shift));
                 // a half-pixel overlap hides seams left by display scaling
                 var dest = new Rect(tx * tw - originX, ty * th - originY, tw + 0.5, th + 0.5);
                 foreach (var layer in entry.Layers)
-                    context.DrawImage(layer, dest);
+                {
+                    if (shift == 0)
+                    {
+                        context.DrawImage(layer, dest);
+                        continue;
+                    }
+
+                    var pw = layer.Size.Width / parts;
+                    var ph = layer.Size.Height / parts;
+                    var source = new Rect(Mod(wx, parts) * pw, Mod(ty, parts) * ph, pw, ph);
+                    context.DrawImage(layer, source, dest);
+                }
             }
         }
 
@@ -546,7 +562,7 @@ public sealed class MapView : Control
     {
         var provider = Provider;
         var min = Math.Max(2, provider?.MinZoom ?? 2);
-        var max = provider?.MaxZoom ?? 20;
+        var max = MapZoom.MaxFor(provider);
         return Math.Clamp(zoom, min, Math.Max(min, max));
     }
 

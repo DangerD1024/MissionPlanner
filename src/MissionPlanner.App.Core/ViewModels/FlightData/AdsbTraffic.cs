@@ -33,6 +33,9 @@ public sealed record AdsbContact(
 /// thread and read by the UI. A contact not heard for <see cref="StaleAfter"/> is shown as stale;
 /// after <see cref="RemoveAfter"/> it is dropped (Mission Planner drops them after 30 s).
 /// </summary>
+/// <summary>An object in ArduPilot's avoidance database (OA_DB_OUTPUT), as it reports it.</summary>
+public sealed record OaObstacle(double Lat, double Lng, double RadiusMetres);
+
 public sealed class AdsbTrafficStore
 {
     public static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(10);
@@ -62,6 +65,16 @@ public sealed class AdsbTrafficStore
         }
     }
 
+    /// <summary>No traffic and no avoidance objects held.</summary>
+    public bool IsEmpty
+    {
+        get
+        {
+            lock (_gate)
+                return _entries.Count == 0 && _obstacles.Count == 0;
+        }
+    }
+
     /// <summary>Feeds a received packet; anything but ADSB_VEHICLE and COLLISION is ignored. Cheap: called for every packet.</summary>
     public void OnPacket(MAVLink.MAVLinkMessage msg, DateTime now)
     {
@@ -74,9 +87,16 @@ public sealed class AdsbTrafficStore
     public void Update(MAVLink.mavlink_adsb_vehicle_t adsb, DateTime now)
     {
         var callsign = Callsign(adsb.callsign);
-        // ArduPilot's object avoidance database goes out as emitter 255 "OA_DB": not traffic
+        // ArduPilot's object avoidance database goes out as emitter 255 "OA_DB" (index in the ICAO
+        // address, radius in cm in the squawk): not traffic, drawn as Mission Planner's red circles
         if (adsb.emitter_type == 255 && callsign == "OA_DB")
+        {
+            lock (_gate)
+                _obstacles[adsb.ICAO_address] = (new OaObstacle(adsb.lat / 1e7, adsb.lon / 1e7, adsb.squawk / 100.0), now);
+            Interlocked.Increment(ref _version);
             return;
+        }
+
         if ((adsb.flags & (ushort)MAVLink.ADSB_FLAGS.VALID_COORDS) == 0 && adsb.lat == 0 && adsb.lon == 0)
             return;
 
@@ -108,10 +128,45 @@ public sealed class AdsbTrafficStore
         Interlocked.Increment(ref _version);
     }
 
+    private readonly Dictionary<uint, (OaObstacle Obstacle, DateTime Seen)> _obstacles = new();
+
+    /// <summary>Avoidance database objects reported within <see cref="StaleAfter"/> (Mission Planner's 10 s); older ones are dropped.</summary>
+    public IReadOnlyList<OaObstacle> Obstacles(DateTime now)
+    {
+        var list = new List<OaObstacle>();
+        var removed = false;
+        lock (_gate)
+        {
+            List<uint>? drop = null;
+            foreach (var (id, o) in _obstacles)
+            {
+                if (now - o.Seen > StaleAfter)
+                    (drop ??= new()).Add(id);
+                else
+                    list.Add(o.Obstacle);
+            }
+
+            if (drop != null)
+            {
+                foreach (var id in drop)
+                    _obstacles.Remove(id);
+                removed = true;
+            }
+        }
+
+        if (removed)
+            Interlocked.Increment(ref _version);
+        return list;
+    }
+
     public void Clear()
     {
         lock (_gate)
+        {
             _entries.Clear();
+            _obstacles.Clear();
+        }
+
         Interlocked.Increment(ref _version);
     }
 

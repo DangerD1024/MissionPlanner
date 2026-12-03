@@ -72,7 +72,7 @@ public sealed partial class FlightDataViewModel : PageViewModel
         _quickRows = Math.Clamp(Settings.Instance.GetInt32(QuickRowsKey, 3), 1, 6);
         BuildQuickTiles();
 
-        MaxZoom = SelectedMapProvider.Provider.MaxZoom ?? 20;
+        MaxZoom = Maps.MapZoom.MaxFor(SelectedMapProvider.Provider);
         RestoreMapPosition();
 
         services.Mission.Changed += (_, _) => OnMissionChanged();

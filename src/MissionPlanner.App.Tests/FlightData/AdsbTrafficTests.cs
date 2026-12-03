@@ -123,4 +123,31 @@ public class AdsbTrafficTests
         Assert.AreEqual("QFA1", c.Label);
         Assert.AreEqual("ABCDEF", c.IcaoText);
     }
+
+    [TestMethod]
+    public void ObstacleDatabaseIsKeptForTheMapForTenSeconds()
+    {
+        var store = new AdsbTrafficStore();
+        var oa = Plane(5, "OA_DB", lat: 40.1, lng: -3.1, emitter: 255);
+        oa.squawk = 35; // cm
+        store.Update(oa, T0);
+        Assert.IsFalse(store.IsEmpty);
+        Assert.AreEqual(0, store.Count, "not traffic");
+
+        var obstacles = store.Obstacles(T0.AddSeconds(5));
+        Assert.HasCount(1, obstacles);
+        Assert.AreEqual(0.35, obstacles[0].RadiusMetres, 1e-9);
+        Assert.AreEqual(40.1, obstacles[0].Lat, 1e-6);
+
+        // the same database slot moves; others are added
+        oa.lat = (int)(40.2 * 1e7);
+        store.Update(oa, T0.AddSeconds(6));
+        var other = Plane(9, "OA_DB", emitter: 255);
+        store.Update(other, T0.AddSeconds(6));
+        Assert.HasCount(2, store.Obstacles(T0.AddSeconds(7)));
+
+        // not reported again for 10 s: gone, as in Mission Planner
+        Assert.IsEmpty(store.Obstacles(T0.AddSeconds(17)));
+        Assert.IsTrue(store.IsEmpty);
+    }
 }

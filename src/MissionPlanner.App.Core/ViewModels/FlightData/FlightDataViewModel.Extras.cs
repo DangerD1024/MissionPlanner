@@ -149,14 +149,17 @@ public sealed partial class FlightDataViewModel : IFlightCommands
     {
         UpdatePhotos();
         var version = Traffic.Version;
-        var any = Traffic.Count > 0;
+        var any = !Traffic.IsEmpty;
         if (!any && !_hadTraffic && version == _trafficVersion)
             return;
 
-        var list = Traffic.Snapshot(DateTime.UtcNow);
+        var now = DateTime.UtcNow;
+        var list = Traffic.Snapshot(now);
+        var obstacles = Traffic.Obstacles(now);
         _trafficVersion = Traffic.Version;
-        _hadTraffic = list.Count > 0;
+        _hadTraffic = list.Count > 0 || obstacles.Count > 0;
         MapModel.Traffic = list;
+        MapModel.Obstacles = obstacles;
         MapModel.Version++;
     }
 

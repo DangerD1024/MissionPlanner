@@ -23,8 +23,21 @@ public sealed class AdsbLayer(FlightMapModel model) : MapLayer
     private static readonly IPen StaleOutline = new Pen(new SolidColorBrush(Color.FromArgb(120, 16, 19, 23)), 1, lineJoin: PenLineJoin.Round);
     private static readonly IBrush StaleText = new SolidColorBrush(Color.FromArgb(190, 230, 233, 237));
 
+    // Mission Planner draws the avoidance database as red circles, 3 px
+    private static readonly IPen ObstaclePen = new Pen(new SolidColorBrush(Color.FromArgb(220, 255, 0, 0)), 3);
+
     public override void Render(DrawingContext ctx, MapViewport vp)
     {
+        foreach (var o in model.Obstacles)
+        {
+            var p = vp.ToScreen(o.Lat, o.Lng);
+            // at least a dot when zoomed out
+            var r = Math.Max(3, o.RadiusMetres / vp.MetersPerPixel(o.Lat));
+            if (p.X < -r || p.Y < -r || p.X > vp.Size.Width + r || p.Y > vp.Size.Height + r)
+                continue;
+            ctx.DrawEllipse(null, ObstaclePen, p, r, r);
+        }
+
         var traffic = model.Traffic;
         if (traffic.Count == 0)
             return;

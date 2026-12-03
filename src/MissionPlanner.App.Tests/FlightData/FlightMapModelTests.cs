@@ -123,4 +123,40 @@ public class FlightMapModelTests
         Assert.AreEqual(VehicleIconKind.Rover, VehicleIcons.For(MAVLink.MAV_TYPE.GENERIC, Firmwares.ArduRover));
         Assert.AreEqual(VehicleIconKind.Multirotor, VehicleIcons.For(MAVLink.MAV_TYPE.GENERIC, Firmwares.ArduCopter2));
     }
+
+    [TestMethod]
+    public void ReplayedLogShowsTheMissionTheVehicleReported()
+    {
+        // what the link kept from MISSION_ITEM_INT messages (a replayed log): seq 0 is home
+        var wps = new Dictionary<int, MAVLink.mavlink_mission_item_int_t>
+        {
+            [2] = new() { seq = 2, command = (ushort)Cmd.WAYPOINT, x = -353620000, y = 1491620000 },
+            [0] = new() { seq = 0, command = (ushort)Cmd.WAYPOINT, x = -353600000, y = 1491600000 },
+            [1] = new() { seq = 1, command = (ushort)Cmd.WAYPOINT, x = -353610000, y = 1491610000 },
+        };
+        var reported = MissionOverlay.VehicleMission(wps);
+        Assert.HasCount(2, reported, "home is not a waypoint");
+        Assert.AreEqual(-35.361, reported[0].Lat, 1e-9, "in sequence order");
+
+        var store = new MissionStore();
+        var overlay = MissionOverlay.Build(store, Home, reported, waypointRadius: 0.5);
+        Assert.HasCount(3, overlay.Route);
+        Assert.AreEqual(0.5, overlay.WaypointRadius);
+
+        // a mission planned here wins over the reported one
+        store.Mission.Add(store.NewWaypoint(-35.37, 149.17));
+        var planned = MissionOverlay.Build(store, Home, reported, waypointRadius: 0.5);
+        Assert.HasCount(2, planned.Route);
+        Assert.AreEqual(-35.37, planned.Route[1].Lat, 1e-9);
+        Assert.AreEqual(0, MissionOverlay.Build(store, Home, reported, waypointRadius: -1).WaypointRadius);
+    }
+
+    [TestMethod]
+    public void MapsZoomTo24WhateverTheImageryHas()
+    {
+        Assert.AreEqual(24, Core.Maps.MapZoom.MaxFor(GMap.NET.MapProviders.GMapProviders.GoogleSatelliteMap));
+        Assert.AreEqual(GMap.NET.MapProviders.GMapProviders.GoogleSatelliteMap.MaxZoom ?? 20,
+            Core.Maps.MapZoom.TileMax(GMap.NET.MapProviders.GMapProviders.GoogleSatelliteMap), "tiles stop at the provider's own depth");
+        Assert.AreEqual(20, Core.Maps.MapZoom.TileMax(null));
+    }
 }
