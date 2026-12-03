@@ -1,7 +1,9 @@
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -50,7 +52,31 @@ public sealed class InspectorField
 
     public bool IsUnixTime { get; }
 
-    public object? GetValue(object data) => Info.GetValue(data);
+    private Func<object, object?>? _getter;
+
+    /// <summary>
+    /// The field's value. Not <see cref="FieldInfo.GetValue"/>: the message structs are packed, extension
+    /// fields can sit at odd offsets, and on Apple Silicon the runtime's reflection read of a misaligned
+    /// double / long / float kills the process (SIGBUS, EXC_ARM_DA_ALIGN). A compiled getter reads it
+    /// the way ordinary code does, which ARM handles.
+    /// </summary>
+    public object? GetValue(object data)
+    {
+        if (data.GetType() != Info.DeclaringType)
+            return Info.GetValue(data);
+        _getter ??= CompileGetter(Info);
+        return _getter(data);
+    }
+
+    internal static Func<object, object?> CompileGetter(FieldInfo info)
+    {
+        // without a JIT (iOS) Compile() interprets, which reads through reflection again
+        if (!RuntimeFeature.IsDynamicCodeCompiled || info.DeclaringType is not { IsValueType: true } owner)
+            return info.GetValue;
+        var data = Expression.Parameter(typeof(object), "data");
+        var read = Expression.Convert(Expression.Field(Expression.Unbox(data, owner), info), typeof(object));
+        return Expression.Lambda<Func<object, object?>>(read, data).Compile();
+    }
 }
 
 /// <summary>Field reflection (cached per message type) and value formatting for the MAVLink inspector.</summary>
