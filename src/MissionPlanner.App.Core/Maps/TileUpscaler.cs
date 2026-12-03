@@ -10,6 +10,13 @@ public enum UpscaleQuality
 
     /// <summary>Lanczos-3 and a stronger unsharp mask that leaves flat areas (JPEG noise) alone: several times the work.</summary>
     High,
+
+    /// <summary>
+    /// AMD FidelityFX Super Resolution 1.0: EASU (edge-adaptive spatial upsampling: a direction-aware Lanczos-like
+    /// kernel with deringing) then RCAS (robust contrast-adaptive sharpening). Ported to the CPU: a tile is enlarged
+    /// once and kept, so it needs no GPU and runs everywhere.
+    /// </summary>
+    Fsr1,
 }
 
 /// <summary>
@@ -48,6 +55,8 @@ public static class TileUpscaler
     {
         if (src.Length < width * height * 4 || outSize <= 0 || side <= 0)
             throw new ArgumentException("bad tile or region");
+        if (quality == UpscaleQuality.Fsr1)
+            return Rcas(Easu(src, width, height, x, y, side / outSize, outSize), outSize, Sharpness);
         Func<double, double> kernel = quality == UpscaleQuality.High ? Lanczos3 : CatmullRom;
         var support = quality == UpscaleQuality.High ? 3 : 2;
         var scale = side / outSize;
@@ -103,6 +112,205 @@ public static class TileUpscaler
         return quality == UpscaleQuality.High
             ? Sharpen(big, outSize, amount: 0.9f, radius: 2, threshold: 3f)
             : Sharpen(big, outSize, amount: 0.5f, radius: 1, threshold: 0f);
+    }
+
+    /// <summary>
+    /// A tile with <paramref name="pad"/> pixels of its neighbours around it (NW, N, NE, W, E, SW, S, SE; null where a
+    /// neighbour is not loaded: the tile's own edge is repeated there). Resampling then reads across tile edges as
+    /// it does inside a tile, so enlarged parts on both sides of a boundary meet without a step.
+    /// </summary>
+    public static byte[] Pad(byte[] centre, IReadOnlyList<byte[]?> neighbours, int size, int pad)
+    {
+        var full = size + 2 * pad;
+        var dst = new byte[full * full * 4];
+        for (var y = 0; y < full; y++)
+        {
+            for (var x = 0; x < full; x++)
+            {
+                var gx = x - pad;
+                var gy = y - pad;
+                // which tile this pixel falls in (-1, 0, 1 each way)
+                var tx = gx < 0 ? -1 : gx >= size ? 1 : 0;
+                var ty = gy < 0 ? -1 : gy >= size ? 1 : 0;
+                var src = centre;
+                if (tx != 0 || ty != 0)
+                {
+                    var n = neighbours[(ty + 1) * 3 + (tx + 1) - ((ty + 1) * 3 + (tx + 1) > 4 ? 1 : 0)];
+                    if (n != null && n.Length >= size * size * 4)
+                    {
+                        src = n;
+                        gx -= tx * size;
+                        gy -= ty * size;
+                    }
+                    else
+                    {
+                        gx = Math.Clamp(gx, 0, size - 1);
+                        gy = Math.Clamp(gy, 0, size - 1);
+                    }
+                }
+
+                Buffer.BlockCopy(src, (gy * size + gx) * 4, dst, (y * full + x) * 4, 4);
+            }
+        }
+
+        return dst;
+    }
+
+    // ---- FSR 1.0 (AMD FidelityFX, MIT licence), after ffx_fsr1.h: EASU then RCAS ------------------------------
+
+    /// <summary>RCAS sharpness: FSR's default 0.2 stops (exp2(-0.2)).</summary>
+    private static readonly float Sharpness = MathF.Pow(2, -0.2f);
+
+    /// <summary>
+    /// EASU: for each output pixel, 12 source taps around it; the local edge direction and length from luma
+    /// gradients of the 2x2 quad set an anisotropic Lanczos-2 approximation; the result is clamped to the 2x2
+    /// quad's range (no ringing).
+    /// </summary>
+    private static float[] Easu(byte[] src, int width, int height, double x0, double y0, double scale, int outSize)
+    {
+        var dst = new float[outSize * outSize * 4];
+        // 12 taps around the quad: b c / e f g h / i j k l / n o
+        ReadOnlySpan<int> tx = [0, 1, -1, 0, 1, 2, -1, 0, 1, 2, 0, 1];
+        ReadOnlySpan<int> ty = [-1, -1, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2];
+        Span<float> c = stackalloc float[12 * 4];
+        Span<float> l = stackalloc float[12];
+        for (var oy = 0; oy < outSize; oy++)
+        {
+            var py = y0 + (oy + 0.5) * scale - 0.5;
+            var fy = (int)Math.Floor(py);
+            var ppy = (float)(py - fy);
+            for (var ox = 0; ox < outSize; ox++)
+            {
+                var px = x0 + (ox + 0.5) * scale - 0.5;
+                var fx = (int)Math.Floor(px);
+                var ppx = (float)(px - fx);
+                for (var t = 0; t < 12; t++)
+                {
+                    var sx = Math.Clamp(fx + tx[t], 0, width - 1);
+                    var sy = Math.Clamp(fy + ty[t], 0, height - 1);
+                    var i = (sy * width + sx) * 4;
+                    float b = src[i] / 255f, g = src[i + 1] / 255f, r = src[i + 2] / 255f, a = src[i + 3] / 255f;
+                    c[t * 4] = b;
+                    c[t * 4 + 1] = g;
+                    c[t * 4 + 2] = r;
+                    c[t * 4 + 3] = a;
+                    l[t] = b * 0.5f + (r * 0.5f + g);
+                }
+
+                // tap indices: b0 c1 e2 f3 g4 h5 i6 j7 k8 l9 n10 o11
+                float dirX = 0, dirY = 0, len = 0;
+                Accumulate(ref dirX, ref dirY, ref len, (1 - ppx) * (1 - ppy), l[0], l[2], l[3], l[4], l[7]);
+                Accumulate(ref dirX, ref dirY, ref len, ppx * (1 - ppy), l[1], l[3], l[4], l[5], l[8]);
+                Accumulate(ref dirX, ref dirY, ref len, (1 - ppx) * ppy, l[3], l[6], l[7], l[8], l[10]);
+                Accumulate(ref dirX, ref dirY, ref len, ppx * ppy, l[4], l[7], l[8], l[9], l[11]);
+
+                var dirR = dirX * dirX + dirY * dirY;
+                var zero = dirR < 1f / 32768f;
+                dirR = zero ? 1 : 1 / MathF.Sqrt(dirR);
+                dirX = zero ? 1 : dirX * dirR;
+                dirY *= dirR;
+                len *= 0.5f;
+                len *= len;
+                var stretch = (dirX * dirX + dirY * dirY) / MathF.Max(MathF.Abs(dirX), MathF.Abs(dirY));
+                var len2X = 1 + (stretch - 1) * len;
+                var len2Y = 1 - 0.5f * len;
+                var lob = 0.5f + (1f / 4 - 0.04f - 0.5f) * len;
+                var clp = 1 / lob;
+
+                float aB = 0, aG = 0, aR = 0, aA = 0, aW = 0;
+                for (var t = 0; t < 12; t++)
+                {
+                    var offX = tx[t] - ppx;
+                    var offY = ty[t] - ppy;
+                    var vX = (offX * dirX + offY * dirY) * len2X;
+                    var vY = (offX * -dirY + offY * dirX) * len2Y;
+                    var d2 = MathF.Min(vX * vX + vY * vY, clp);
+                    var wB = 2f / 5 * d2 - 1;
+                    var wA = lob * d2 - 1;
+                    wB *= wB;
+                    wA *= wA;
+                    wB = 25f / 16 * wB - (25f / 16 - 1);
+                    var w = wB * wA;
+                    aB += c[t * 4] * w;
+                    aG += c[t * 4 + 1] * w;
+                    aR += c[t * 4 + 2] * w;
+                    aA += c[t * 4 + 3] * w;
+                    aW += w;
+                }
+
+                var o = (oy * outSize + ox) * 4;
+                // deringing: within the 2x2 quad's range (f g j k)
+                for (var ch = 0; ch < 4; ch++)
+                {
+                    float f = c[3 * 4 + ch], g = c[4 * 4 + ch], j = c[7 * 4 + ch], k = c[8 * 4 + ch];
+                    var mn = MathF.Min(MathF.Min(f, g), MathF.Min(j, k));
+                    var mx = MathF.Max(MathF.Max(f, g), MathF.Max(j, k));
+                    var acc = ch switch { 0 => aB, 1 => aG, 2 => aR, _ => aA };
+                    dst[o + ch] = Math.Clamp(aW == 0 ? f : acc / aW, mn, mx);
+                }
+            }
+        }
+
+        return dst;
+    }
+
+    private static void Accumulate(ref float dirX, ref float dirY, ref float len, float w, float lA, float lB, float lC, float lD, float lE)
+    {
+        // horizontal: B left of C, D right; vertical: A above, E below
+        var lenX = MathF.Max(MathF.Abs(lD - lC), MathF.Abs(lC - lB));
+        var dX = lD - lB;
+        dirX += dX * w;
+        lenX = lenX > 0 ? Math.Clamp(MathF.Abs(dX) / lenX, 0, 1) : 0;
+        len += lenX * lenX * w;
+
+        var lenY = MathF.Max(MathF.Abs(lE - lC), MathF.Abs(lC - lA));
+        var dY = lE - lA;
+        dirY += dY * w;
+        lenY = lenY > 0 ? Math.Clamp(MathF.Abs(dY) / lenY, 0, 1) : 0;
+        len += lenY * lenY * w;
+    }
+
+    /// <summary>
+    /// RCAS: each pixel sharpened against its 4 neighbours with the largest lobe that keeps it inside their range
+    /// (no clipping, no halos), scaled by <paramref name="sharpness"/>. Colour stays within alpha (premultiplied).
+    /// </summary>
+    private static byte[] Rcas(float[] img, int size, float sharpness)
+    {
+        const float limit = 0.25f - 1f / 16;
+        var dst = new byte[img.Length];
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                var e = (y * size + x) * 4;
+                var b = (Math.Max(y - 1, 0) * size + x) * 4;
+                var h = (Math.Min(y + 1, size - 1) * size + x) * 4;
+                var d = (y * size + Math.Max(x - 1, 0)) * 4;
+                var f = (y * size + Math.Min(x + 1, size - 1)) * 4;
+                var lobe = 0f;
+                for (var ch = 0; ch < 3; ch++)
+                {
+                    var mn4 = MathF.Min(MathF.Min(img[b + ch], img[d + ch]), MathF.Min(img[f + ch], img[h + ch]));
+                    var mx4 = MathF.Max(MathF.Max(img[b + ch], img[d + ch]), MathF.Max(img[f + ch], img[h + ch]));
+                    var hitMin = MathF.Min(mn4, img[e + ch]) / (4 * mx4 + 1e-6f);
+                    var hitMax = (1 - MathF.Max(mx4, img[e + ch])) / (4 * mn4 - 4 - 1e-6f);
+                    lobe = ch == 0 ? MathF.Max(-hitMin, hitMax) : MathF.Max(lobe, MathF.Max(-hitMin, hitMax));
+                }
+
+                lobe = MathF.Max(-limit, MathF.Min(lobe, 0)) * sharpness;
+                var rcp = 1 / (4 * lobe + 1);
+                var a = Math.Clamp(img[e + 3], 0f, 1f);
+                for (var ch = 0; ch < 3; ch++)
+                {
+                    var v = (lobe * (img[b + ch] + img[d + ch] + img[f + ch] + img[h + ch]) + img[e + ch]) * rcp;
+                    dst[e + ch] = (byte)Math.Clamp(MathF.Round(v * 255), 0, a * 255);
+                }
+
+                dst[e + 3] = (byte)MathF.Round(a * 255);
+            }
+        }
+
+        return dst;
     }
 
     /// <summary>For each output pixel, the first source pixel and the normalised weights (edges clamped).</summary>

@@ -3907,7 +3907,12 @@
     "Starting vehicle services": "Запуск служб апарата",
     "Preparing the screens": "Підготовка екранів",
     "Building the main window": "Створення головного вікна",
-    "Opening the main window": "Відкриття головного вікна"
+    "Opening the main window": "Відкриття головного вікна",
+    "AMD FSR 1 (edge-adaptive, sharp)": "AMD FSR 1 (з урахуванням контурів, чітко)",
+    "Lanczos (sharper, more CPU)": "Ланцош (чіткіше, більше навантаження на ЦП)",
+    "Cubic (smooth, lightest)": "Кубічна (м’яко, найлегше)",
+    "Deep zoom imagery": "Знімки на великому масштабі",
+    "Past the deepest level of the imagery the map enlarges the last tiles. FSR 1 follows edges and sharpens without halos; it runs on the CPU, once per tile.": "За межами найглибшого рівня знімків мапа збільшує останні плитки. FSR 1 враховує контури й підвищує різкість без ореолів; працює на ЦП, один раз для кожної плитки."
   },
   "strings": {
     "'H'": "'Г'",

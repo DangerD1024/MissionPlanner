@@ -4338,7 +4338,12 @@
     "Starting vehicle services": "Uruchamianie usług pojazdu",
     "Preparing the screens": "Przygotowywanie ekranów",
     "Building the main window": "Tworzenie okna głównego",
-    "Opening the main window": "Otwieranie okna głównego"
+    "Opening the main window": "Otwieranie okna głównego",
+    "AMD FSR 1 (edge-adaptive, sharp)": "AMD FSR 1 (z uwzględnieniem krawędzi, ostro)",
+    "Lanczos (sharper, more CPU)": "Lanczos (ostrzej, więcej CPU)",
+    "Cubic (smooth, lightest)": "Sześcienna (gładko, najlżej)",
+    "Deep zoom imagery": "Zdjęcia przy dużym przybliżeniu",
+    "Past the deepest level of the imagery the map enlarges the last tiles. FSR 1 follows edges and sharpens without halos; it runs on the CPU, once per tile.": "Poza najgłębszym poziomem zdjęć mapa powiększa ostatnie kafelki. FSR 1 podąża za krawędziami i wyostrza bez poświat; działa na CPU, raz na kafelek."
   },
   "strings": {
     "'H'": "Tryb lotu 1",

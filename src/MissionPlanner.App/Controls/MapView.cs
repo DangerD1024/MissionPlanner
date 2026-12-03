@@ -115,6 +115,19 @@ public sealed class MapView : Control
     private static readonly SemaphoreSlim EnhanceSlots = new(Math.Max(1, Environment.ProcessorCount / 2));
     private readonly Dictionary<EnhancedKey, EnhancedEntry> _enhanced = new();
     private static int _enhanceFailureLogged;
+
+    // MP_TILE_DEBUG=1: each enlarged tile says which source tile and part it shows, and how (E sharpened, F stretch)
+    private static readonly bool TileDebug = Environment.GetEnvironmentVariable("MP_TILE_DEBUG") == "1";
+    private List<(Rect Dest, string Text)>? _debugLabels;
+
+    private static void DebugLabel(DrawingContext ctx, Rect dest, string text)
+    {
+        var ft = new FormattedText(text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            Typeface.Default, 11, Brushes.Yellow);
+        ctx.DrawRectangle(Brushes.Black, null, new Rect(dest.X + 2, dest.Y + 2, ft.Width + 4, ft.Height + 2));
+        ctx.DrawText(ft, new Point(dest.X + 4, dest.Y + 3));
+        ctx.DrawRectangle(null, new Pen(Brushes.Yellow, 1), dest);
+    }
     private long _frame;
 
     private Point? _pressAt;
@@ -273,7 +286,10 @@ public sealed class MapView : Control
                 }
 
                 var parent = new TileKey(provider.DbId, tileZoom, wx >> shift, ty >> shift);
-                if (Enhanced(parent, entry, shift, Mod(wx, parts), Mod(ty, parts)) is { } sharp)
+                var sharpLayers = Enhanced(provider, parent, entry, shift, Mod(wx, parts), Mod(ty, parts));
+                if (TileDebug)
+                    (_debugLabels ??= new()).Add((dest, $"P{parent.X % 1000},{parent.Y % 1000} s{Mod(wx, parts)},{Mod(ty, parts)} {(sharpLayers != null ? "E" : "F")}"));
+                if (sharpLayers is { } sharp)
                 {
                     // the whole bitmap, given in its pixels (Avalonia reads the source rectangle as pixels)
                     foreach (var layer in sharp)
@@ -294,6 +310,13 @@ public sealed class MapView : Control
                     }
                 }
             }
+        }
+
+        if (_debugLabels != null)
+        {
+            foreach (var (r, text) in _debugLabels)
+                DebugLabel(context, r, text);
+            _debugLabels.Clear();
         }
 
         foreach (var layer in Layers)
@@ -589,17 +612,47 @@ public sealed class MapView : Control
 
     /// <summary>
     /// The enlarged, sharpened copy of part (<paramref name="sx"/>, <paramref name="sy"/>) of a deepest-level tile,
-    /// or null while it is made (it is started here once the tile has loaded).
+    /// or null while it is made (it is started here once the tile has loaded). A part on the tile's edge also
+    /// reads a few pixels of the neighbouring tile, so parts on both sides of a tile boundary meet without a step;
+    /// it is made again once a neighbour that was missing has loaded.
     /// </summary>
-    private Bitmap[]? Enhanced(TileKey parent, TileEntry entry, int shift, long sx, long sy)
+    private Bitmap[]? Enhanced(GMapProvider provider, TileKey parent, TileEntry entry, int shift, long sx, long sy)
     {
-        var quality = MapOptions.HighQualityUpscale ? UpscaleQuality.High : UpscaleQuality.Fast;
+        var quality = MapOptions.UpscaleQuality;
         var key = new EnhancedKey(parent, shift, sx, sy, quality);
+        var parts = 1L << shift;
+
+        // the neighbours this part touches (NW, N, NE, W, E, SW, S, SE), requested like visible tiles
+        var neighbours = new TileEntry?[8];
+        var maxXY = provider.Projection.GetTileMatrixMaxXY(parent.Zoom);
+        for (int dy = -1, n = 0; dy <= 1; dy++)
+        {
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dy == 0)
+                    continue;
+                var touches = (dx == 0 || (dx < 0 ? sx == 0 : sx == parts - 1)) && (dy == 0 || (dy < 0 ? sy == 0 : sy == parts - 1));
+                var ny = parent.Y + dy;
+                if (touches && ny >= 0 && ny <= maxXY.Height)
+                {
+                    var nkey = parent with { X = Mod(parent.X + dx, maxXY.Width + 1), Y = ny };
+                    neighbours[n] = GetOrRequest(provider, nkey);
+                }
+
+                n++;
+            }
+        }
+
+        var sources = new byte[][]?[9];
+        sources[0] = entry.Loading ? null : entry.Encoded;
+        for (var i = 0; i < 8; i++)
+            sources[i + 1] = neighbours[i] is { Loading: false, Encoded.Length: > 0 } nb ? nb.Encoded : null;
+
         if (_enhanced.TryGetValue(key, out var e))
         {
             e.LastUsed = _frame;
-            // a tile that came back with more layers (labels) is made again; one that failed is not retried
-            if (e.Pending || e.Source == entry.Encoded)
+            // made from these very tiles (one that failed is not retried until a tile changes)
+            if (e.Pending || (e.Sources != null && e.Sources.AsSpan().SequenceEqual(sources, ReferenceComparer)))
                 return e.Layers;
         }
 
@@ -610,23 +663,34 @@ public sealed class MapView : Control
         _enhanced[key] = e;
         e.Pending = true;
         e.LastUsed = _frame;
-        var source = entry.Encoded;
         var scaling = Math.Clamp(TopLevel.GetTopLevel(this)?.RenderScaling ?? 1, 1, 2);
-        var parts = 1L << shift;
+        var centreEntry = entry;
         _ = Task.Run(async () =>
         {
             var made = new List<Bitmap>();
             await EnhanceSlots.WaitAsync().ConfigureAwait(false);
             try
             {
-                foreach (var bytes in source)
+                var centre = Decoded(centreEntry, sources[0]!);
+                var around = new (byte[] Pixels, int Size)?[]?[8];
+                for (var i = 0; i < 8; i++)
+                    around[i] = neighbours[i] is { } nb && sources[i + 1] is { } nbytes ? Decoded(nb, nbytes) : null;
+
+                for (var layer = 0; layer < centre.Length; layer++)
                 {
-                    if (TileUpscaler.Decode(bytes) is not var (pixels, w, h))
+                    if (centre[layer] is not { } c)
                         continue;
+                    var (pixels, w) = c;
+                    var near = new byte[]?[8];
+                    for (var i = 0; i < 8; i++)
+                        near[i] = around[i] is { } a && layer < a.Length && a[layer] is { } nl && nl.Size == w ? nl.Pixels : null;
+
+                    const int pad = 4;
+                    var padded = TileUpscaler.Pad(pixels, near, w, pad);
                     var side = (double)w / parts;
                     var outSize = (int)Math.Round(w * scaling);
                     // tiles are square: the part is side x side source pixels
-                    var big = TileUpscaler.Upscale(pixels, w, h, sx * side, sy * side, side, outSize, quality);
+                    var big = TileUpscaler.Upscale(padded, w + 2 * pad, w + 2 * pad, pad + sx * side, pad + sy * side, side, outSize, quality);
                     var pin = System.Runtime.InteropServices.GCHandle.Alloc(big, System.Runtime.InteropServices.GCHandleType.Pinned);
                     try
                     {
@@ -655,8 +719,8 @@ public sealed class MapView : Control
             Dispatcher.UIThread.Post(() =>
             {
                 e.Pending = false;
-                // made from this copy of the tile, even when nothing came of it (not tried again every frame)
-                e.Source = source;
+                // made from these tiles, even when nothing came of it (not tried again every frame)
+                e.Sources = sources;
                 if (!_enhanced.TryGetValue(key, out var current) || !ReferenceEquals(current, e) || made.Count == 0)
                 {
                     made.ForEach(b => b.Dispose());
@@ -665,11 +729,32 @@ public sealed class MapView : Control
 
                 e.DisposeLayers();
                 e.Layers = made.ToArray();
-                e.Source = source;
                 InvalidateVisual();
             });
         });
         return e.Layers;
+    }
+
+    private static readonly ReferenceEqualityComparer ReferenceComparer = ReferenceEqualityComparer.Instance;
+
+    /// <summary>A tile's layers decoded to premultiplied BGRA, once per downloaded copy (shared by its parts).</summary>
+    private static (byte[] Pixels, int Size)?[] Decoded(TileEntry entry, byte[][] encoded)
+    {
+        lock (entry)
+        {
+            if (entry.Decoded != null && ReferenceEquals(entry.DecodedFrom, encoded))
+                return entry.Decoded;
+            var result = new (byte[] Pixels, int Size)?[encoded.Length];
+            for (var i = 0; i < encoded.Length; i++)
+            {
+                if (TileUpscaler.Decode(encoded[i]) is { } d && d.Width == d.Height)
+                    result[i] = (d.Pixels, d.Width);
+            }
+
+            entry.Decoded = result;
+            entry.DecodedFrom = encoded;
+            return result;
+        }
     }
 
     private TileEntry GetOrRequest(GMapProvider provider, TileKey key)
@@ -812,8 +897,8 @@ public sealed class MapView : Control
     private sealed class EnhancedEntry
     {
         public Bitmap[]? Layers;
-        /// <summary>The tile bytes it was made from (a reloaded tile makes it again).</summary>
-        public byte[][]? Source;
+        /// <summary>The tile and its neighbours' bytes it was made from (a reloaded or newly loaded one makes it again).</summary>
+        public byte[][]?[]? Sources;
         public bool Pending;
         public long LastUsed;
 
@@ -833,6 +918,9 @@ public sealed class MapView : Control
         public Bitmap[] Layers = [];
         /// <summary>The tile as downloaded, for an enlarged sharper copy at deeper zooms.</summary>
         public byte[][] Encoded = [];
+        /// <summary>Its layers decoded (for the enlarged copies), and the bytes they came from.</summary>
+        public (byte[] Pixels, int Size)?[]? Decoded;
+        public byte[][]? DecodedFrom;
         public bool Loading;
         public bool Complete;
         public int Attempts;

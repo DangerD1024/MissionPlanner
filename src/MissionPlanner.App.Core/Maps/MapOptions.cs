@@ -25,8 +25,8 @@ public static class MapOptions
     /// <summary>Mission Planner's "Show Airports" (on unless switched off).</summary>
     public const string ShowAirportsKey = "showairports";
 
-    /// <summary>Lanczos and a stronger sharpen for tiles enlarged past the imagery's deepest zoom (more CPU).</summary>
-    public const string HighQualityUpscaleKey = "next_map_hq_upscale";
+    /// <summary>How tiles are enlarged past the imagery's deepest zoom: Fsr1 (default), High (Lanczos) or Fast (cubic).</summary>
+    public const string UpscaleKey = "next_map_upscale";
 
     /// <summary>
     /// Points kept for the flown track when nothing is set. Mission Planner's default is 200 points taken every
@@ -50,7 +50,9 @@ public static class MapOptions
 
     public static bool ShowAirports => Settings.Instance.GetBoolean(ShowAirportsKey, true);
 
-    public static bool HighQualityUpscale => Settings.Instance.GetBoolean(HighQualityUpscaleKey, false);
+    /// <summary>FSR 1 unless another is chosen: it runs on the CPU, once per tile, so every machine can use it.</summary>
+    public static UpscaleQuality UpscaleQuality =>
+        Enum.TryParse<UpscaleQuality>(Settings.Instance[UpscaleKey], out var q) && Enum.IsDefined(q) ? q : UpscaleQuality.Fsr1;
 
     public static bool DisplayHeading => Settings.Instance.GetBoolean(DisplayHeadingKey, true);
 

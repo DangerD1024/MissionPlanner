@@ -4338,7 +4338,12 @@
     "Starting vehicle services": "Fahrzeugdienste werden gestartet",
     "Preparing the screens": "Ansichten werden vorbereitet",
     "Building the main window": "Hauptfenster wird aufgebaut",
-    "Opening the main window": "Hauptfenster wird geöffnet"
+    "Opening the main window": "Hauptfenster wird geöffnet",
+    "AMD FSR 1 (edge-adaptive, sharp)": "AMD FSR 1 (kantenadaptiv, scharf)",
+    "Lanczos (sharper, more CPU)": "Lanczos (schärfer, mehr CPU)",
+    "Cubic (smooth, lightest)": "Kubisch (weich, am leichtesten)",
+    "Deep zoom imagery": "Bilder bei starkem Zoom",
+    "Past the deepest level of the imagery the map enlarges the last tiles. FSR 1 follows edges and sharpens without halos; it runs on the CPU, once per tile.": "Jenseits der tiefsten Bildstufe vergrößert die Karte die letzten Kacheln. FSR 1 folgt Kanten und schärft ohne Säume; es läuft auf der CPU, einmal je Kachel."
   },
   "strings": {
     "'X' , 'Y6A'": "'X'",

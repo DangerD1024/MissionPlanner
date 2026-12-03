@@ -4337,7 +4337,12 @@
     "Starting vehicle services": "Démarrage des services du véhicule",
     "Preparing the screens": "Préparation des écrans",
     "Building the main window": "Construction de la fenêtre principale",
-    "Opening the main window": "Ouverture de la fenêtre principale"
+    "Opening the main window": "Ouverture de la fenêtre principale",
+    "AMD FSR 1 (edge-adaptive, sharp)": "AMD FSR 1 (adapté aux contours, net)",
+    "Lanczos (sharper, more CPU)": "Lanczos (plus net, plus de CPU)",
+    "Cubic (smooth, lightest)": "Cubique (doux, le plus léger)",
+    "Deep zoom imagery": "Imagerie au zoom profond",
+    "Past the deepest level of the imagery the map enlarges the last tiles. FSR 1 follows edges and sharpens without halos; it runs on the CPU, once per tile.": "Au-delà du niveau le plus détaillé de l'imagerie, la carte agrandit les dernières tuiles. FSR 1 suit les contours et accentue sans halos ; il tourne sur le CPU, une fois par tuile."
   },
   "strings": {
     "'H'": "Configuration Chassis",

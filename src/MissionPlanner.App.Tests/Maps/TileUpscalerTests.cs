@@ -42,6 +42,7 @@ public class TileUpscalerTests
     [TestMethod]
     [DataRow(UpscaleQuality.Fast)]
     [DataRow(UpscaleQuality.High)]
+    [DataRow(UpscaleQuality.Fsr1)]
     public void EnlargesTheAskedPartOfTheTile(UpscaleQuality quality)
     {
         var src = Quadrants();
@@ -69,6 +70,7 @@ public class TileUpscalerTests
     [TestMethod]
     [DataRow(UpscaleQuality.Fast)]
     [DataRow(UpscaleQuality.High)]
+    [DataRow(UpscaleQuality.Fsr1)]
     public void TranslucentLabelsStayPremultiplied(UpscaleQuality quality)
     {
         // a label layer: white text pixels over transparency (premultiplied: colour <= alpha)
@@ -110,5 +112,67 @@ public class TileUpscalerTests
             TileUpscaler.Upscale(src, 256, 256, 64, 64, 64, 256, UpscaleQuality.Fast);
         // generous: a debug build on a slow test machine
         Assert.IsLessThan(150, clock.ElapsedMilliseconds / 10, "ms per tile");
+    }
+
+    /// <summary>A tile whose rows are a vertical gradient continuing from <paramref name="row0"/> (B = row value).</summary>
+    private static byte[] Rows(int row0, int size = 256)
+    {
+        var px = new byte[size * size * 4];
+        for (var y = 0; y < size; y++)
+        for (var x = 0; x < size; x++)
+        {
+            var i = (y * size + x) * 4;
+            px[i] = (byte)Math.Clamp((row0 + y) / 2, 0, 255);
+            px[i + 1] = (byte)((x * 7) & 255);
+            px[i + 3] = 255;
+        }
+
+        return px;
+    }
+
+    [TestMethod]
+    public void PaddingTakesEachNeighbourFromItsSide()
+    {
+        var size = 4;
+        byte[] Solid(byte v) => Enumerable.Repeat(v, size * size * 4).ToArray();
+        // NW N NE W E SW S SE
+        var n = new byte[]?[] { Solid(1), Solid(2), Solid(3), Solid(4), Solid(6), Solid(7), Solid(8), null };
+        var padded = TileUpscaler.Pad(Solid(5), n, size, 2);
+        int At(int x, int y) => padded[(y * 8 + x) * 4];
+        Assert.AreEqual(1, At(0, 0));
+        Assert.AreEqual(2, At(3, 0));
+        Assert.AreEqual(3, At(7, 0));
+        Assert.AreEqual(4, At(0, 3));
+        Assert.AreEqual(5, At(3, 3));
+        Assert.AreEqual(6, At(7, 3));
+        Assert.AreEqual(7, At(0, 7));
+        Assert.AreEqual(8, At(3, 7));
+        Assert.AreEqual(5, At(7, 7), "a missing neighbour repeats the tile's own edge");
+    }
+
+    [TestMethod]
+    [DataRow(UpscaleQuality.Fast)]
+    [DataRow(UpscaleQuality.High)]
+    [DataRow(UpscaleQuality.Fsr1)]
+    public void PartsOnBothSidesOfATileBoundaryMeetWithoutAStep(UpscaleQuality quality)
+    {
+        // two tiles one above the other: one gradient running through both
+        var top = Rows(0);
+        var bottom = Rows(256);
+        const int pad = 4;
+        var none = new byte[]?[8];
+        var topPadded = TileUpscaler.Pad(top, [null, null, null, null, null, null, bottom, null], 256, pad);
+        var bottomPadded = TileUpscaler.Pad(bottom, [null, top, null, null, null, null, null, null], 256, pad);
+        // zoom 23 over 20: parts of 32 px, enlarged 8x: the last part of the top tile, the first of the bottom one
+        var a = TileUpscaler.Upscale(topPadded, 264, 264, pad + 96, pad + 224, 32, 256, quality);
+        var b = TileUpscaler.Upscale(bottomPadded, 264, 264, pad + 96, pad, 32, 256, quality);
+        int B(byte[] t, int y) => t[(y * 256 + 128) * 4];
+        var step = Math.Abs(B(b, 0) - B(a, 255));
+        var inside = Math.Abs(B(a, 255) - B(a, 254));
+        Assert.IsLessThanOrEqualTo(inside + 1, step, $"across the boundary {step}, inside {inside}");
+
+        // without the neighbours (the old way) the edge rows repeat: the step is a whole source pixel's worth at once
+        var clamped = TileUpscaler.Upscale(TileUpscaler.Pad(top, none, 256, pad), 264, 264, pad + 96, pad + 224, 32, 256, quality);
+        Assert.AreEqual(B(clamped, 250), B(clamped, 255), 1, "the clamped edge is flat");
     }
 }
