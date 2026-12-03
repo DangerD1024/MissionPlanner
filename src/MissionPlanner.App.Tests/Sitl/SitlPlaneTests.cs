@@ -22,6 +22,8 @@ public class SitlPlaneTests
         return SitlProcess.FindBinary("ArduPlane") ?? throw new AssertInconclusiveException("ArduPlane SITL binary not found");
     }
 
+    private static Task<string> PlaneDefaultsAsync(string sitlDir) => SitlProcess.DefaultsAsync(sitlDir, "plane");
+
     /// <summary>
     /// Started through the Simulation screen's own launcher (arguments, defaults file, wiped state):
     /// the plane arms, takes off in TAKEOFF mode, loiters and returns home.
@@ -36,7 +38,7 @@ public class SitlPlaneTests
         Directory.CreateDirectory(work);
         var output = new List<string>();
 
-        var launch = new SitlLaunch("plane", SitlHome.Cmac, 1, Path.Combine(sitlDir, "models", "plane.parm"), null, Wipe: true, Instance: Instance);
+        var launch = new SitlLaunch("plane", SitlHome.Cmac, 1, await PlaneDefaultsAsync(sitlDir), null, Wipe: true, Instance: Instance);
         var psi = AppSitl.CreateStartInfo(binary, SitlArguments.Build(launch), work, sitlDir, windows: false);
         using var process = AppSitl.Start(psi, line =>
         {
@@ -68,7 +70,23 @@ public class SitlPlaneTests
 
         await Task.Run(() => mav.setMode(v.sysid, v.compid, "TAKEOFF"));
         await WaitFor(() => string.Equals(cs.mode, "TAKEOFF", StringComparison.OrdinalIgnoreCase), TimeSpan.FromSeconds(10), "TAKEOFF mode", session);
-        Assert.IsTrue(await Task.Run(() => mav.doARM(v.sysid, v.compid, true)), "arming refused: " + cs.messageHigh);
+        // "ready to arm" comes before the last checks settle (accels, AHRS home, airspeed calibration): retry as a
+        // pilot would, for up to a minute
+        var armedOk = false;
+        for (var armWait = Stopwatch.StartNew(); !armedOk && armWait.Elapsed < TimeSpan.FromSeconds(60);)
+        {
+            armedOk = await Task.Run(() => mav.doARM(v.sysid, v.compid, true));
+            if (!armedOk)
+                await Task.Delay(2000);
+        }
+
+        if (!armedOk)
+        {
+            // the last high-severity text is not necessarily the reason: show what the vehicle said lately
+            await Task.Delay(1000);
+            var said = string.Join(" | ", cs.messages.TakeLast(8).Select(m => m.message));
+            Assert.Fail($"arming refused; vehicle said: {said}");
+        }
 
         await WaitFor(() => cs.alt > 40 && cs.airspeed > 12, TimeSpan.FromSeconds(90), "climb out", session);
         TestContext.WriteLine($"airborne: alt {cs.alt:F0} m, airspeed {cs.airspeed:F1} m/s");
@@ -117,7 +135,8 @@ public class SitlPlaneTests
         if (fromSavedState && !File.Exists(saved))
             Assert.Inconclusive("no saved plane state");
 
-        using var sitl = await SitlProcess.StartAsync(binary, "plane", "models/plane.parm", Instance, fromSavedState ? saved : null);
+        using var sitl = await SitlProcess.StartAsync(binary, "plane", await PlaneDefaultsAsync(Path.GetDirectoryName(binary)!), Instance,
+            fromSavedState ? saved : null);
         await using var session = new VehicleSession();
         await session.ConnectAsync(LinkSpec.Tcp("127.0.0.1", sitl.Port), getParams: true);
         var v = session.Vehicle;

@@ -222,6 +222,16 @@ internal sealed class SitlProcess : IDisposable
         return null;
     }
 
+    /// <summary>
+    /// A model's defaults file, fetched as the Simulation screen does (models/plane.parm, default_params/copter.parm...,
+    /// downloaded into the simulator folder when missing): a defaults file that is not there makes SITL panic
+    /// and never send a heartbeat.
+    /// </summary>
+    public static async Task<string> DefaultsAsync(string sitlDir, string model) =>
+        await MissionPlanner.App.Core.ViewModels.Simulation.SitlDefaults.ResolveAsync(
+            MissionPlanner.App.Core.ViewModels.SetupScreens.Firmware.FirmwareManifest.Http, sitlDir, model, null, CancellationToken.None)
+        ?? throw new AssertInconclusiveException($"the {model} defaults file could not be fetched");
+
     public static string? FindBinary(string name)
     {
         var dir = SitlDir();

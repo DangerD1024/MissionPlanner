@@ -156,7 +156,8 @@ public class TuningSitlTests
     [Timeout(240000, CooperativeCancellation = true)]
     public async Task PlaneBasicTuningCardsWriteAndReadBack()
     {
-        var (sitl, s, dialogs) = await StartAsync(Binary("ArduPlane"), "plane", "plane.parm");
+        var plane = Binary("ArduPlane");
+        var (sitl, s, dialogs) = await StartAsync(plane, "plane", await SitlProcess.DefaultsAsync(Path.GetDirectoryName(plane)!, "plane"));
         try
         {
             Assert.AreEqual(Firmwares.ArduPlane, s.Session.Cs.firmware);
