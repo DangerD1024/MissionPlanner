@@ -67,10 +67,26 @@ public sealed class App : Application
             desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnMainWindowClose;
 
             // one UI tick drives every on-screen telemetry readout (20 Hz)
+            // a fault in one page's tick is logged, not let out of the timer: unhandled there, it would
+            // take the whole app down (the window frozen while the crash is reported, the voice going on)
+            var tickFaults = new HashSet<string>();
+            void Guarded(Action tick)
+            {
+                try
+                {
+                    tick();
+                }
+                catch (Exception ex)
+                {
+                    if (tickFaults.Add(ex.GetType().Name + ex.StackTrace))
+                        log4net.LogManager.GetLogger(typeof(App)).Error("UI tick", ex);
+                }
+            }
+
             var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, (_, _) =>
             {
-                shell.Tick();
-                windows.Tick();
+                Guarded(shell.Tick);
+                Guarded(windows.Tick);
             });
             timer.Start();
 

@@ -149,32 +149,30 @@ namespace MissionPlanner.Utilities
                 }
             }
 
+            // the link's reader adds while a radar on the UI thread reads (and expires): every use of the
+            // list is under this lock, or the two threads break it (a null in it, then exceptions forever)
             public void Add(uint id, MAV_SENSOR_ORIENTATION orientation, double distance, DateTime received, double age = 1)
             {
-                var existing = _dists.Where((a) => { return a.SensorId == id && a.Orientation == orientation; });
-
-                foreach (var item in existing.ToList())
+                lock (this)
                 {
-                    _dists.Remove(item);
+                    _dists.RemoveAll(a => a.SensorId == id && a.Orientation == orientation);
+
+                    _dists.Add(new data(id, orientation, distance, received, age));
+
+                    expire();
                 }
-
-                _dists.Add(new data(id, orientation, distance, received, age));
-
-                expire();
             }      
             
             public void Add(uint id, double angle, double size, double distance, DateTime received, double age = 1)
             {
-                var existing = _dists.Where((a) => { return a.SensorId == id && a.Angle == angle; });
-
-                foreach (var item in existing.ToList())
+                lock (this)
                 {
-                    _dists.Remove(item);
+                    _dists.RemoveAll(a => a.SensorId == id && a.Angle == angle);
+
+                    _dists.Add(new data(id, angle, size, distance, received, age));
+
+                    expire();
                 }
-
-                _dists.Add(new data(id, angle, size, distance, received, age));
-
-                expire();
             }
 
             /// <summary>
@@ -183,16 +181,19 @@ namespace MissionPlanner.Utilities
             /// <returns></returns>
             public double GetClosest()
             {
-                expire();
-
-                double min = double.MaxValue;
-
-                for (int a = 0; a < _dists.Count; a++)
+                lock (this)
                 {
-                    min = Math.Min(min, _dists[a].Distance);
-                }
+                    expire();
 
-                return min;
+                    double min = double.MaxValue;
+
+                    for (int a = 0; a < _dists.Count; a++)
+                    {
+                        min = Math.Min(min, _dists[a].Distance);
+                    }
+
+                    return min;
+                }
             }
 
             /// <summary>
@@ -202,21 +203,25 @@ namespace MissionPlanner.Utilities
             /// <returns>List of directions</returns>
             public List<MAV_SENSOR_ORIENTATION> GetWarnings(double min_distance = 2)
             {
-                expire();
-
-                List<MAV_SENSOR_ORIENTATION> list = new List<MAV_SENSOR_ORIENTATION>();
-
-                for (int a = 0; a < _dists.Count; a++)
+                lock (this)
                 {
-                    if (_dists[a].Distance < min_distance)
-                    {
-                        list.Add(_dists[a].Orientation);
-                    }
-                }
+                    expire();
 
-                return list;
+                    List<MAV_SENSOR_ORIENTATION> list = new List<MAV_SENSOR_ORIENTATION>();
+
+                    for (int a = 0; a < _dists.Count; a++)
+                    {
+                        if (_dists[a].Distance < min_distance)
+                        {
+                            list.Add(_dists[a].Orientation);
+                        }
+                    }
+
+                    return list;
+                }
             }
 
+            /// <summary>The live list: hold lock (DirectionState) while reading it, the link adds to it.</summary>
             public List<data> GetRaw()
             {
                 expire();
