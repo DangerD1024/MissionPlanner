@@ -54,6 +54,7 @@ public sealed partial class MapSettingsViewModel : PageViewModel, IDialogPage
         _displayNavBearing = MapOptions.DisplayNavBearing;
         _displayTarget = MapOptions.DisplayTarget;
         _showAirports = MapOptions.ShowAirports;
+        _highQualityUpscale = MapOptions.HighQualityUpscale;
         _lineLength = MapOptions.LineLength;
         _loading = false;
     }
@@ -141,6 +142,12 @@ public sealed partial class MapSettingsViewModel : PageViewModel, IDialogPage
     private bool _showAirports;
 
     partial void OnShowAirportsChanged(bool value) => Store(MapOptions.ShowAirportsKey, value.ToString());
+
+    /// <summary>Past the imagery's deepest zoom: Lanczos and a stronger sharpen instead of the quick cubic one.</summary>
+    [ObservableProperty]
+    private bool _highQualityUpscale;
+
+    partial void OnHighQualityUpscaleChanged(bool value) => Store(MapOptions.HighQualityUpscaleKey, value.ToString());
 
     /// <summary>Length of the vehicle's lines, pixels.</summary>
     [ObservableProperty]

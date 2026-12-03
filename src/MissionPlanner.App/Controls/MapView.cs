@@ -109,6 +109,12 @@ public sealed class MapView : Control
 
     private readonly Dictionary<TileKey, TileEntry> _tiles = new();
     private CancellationTokenSource _loads = new();
+
+    // enlarged tiles past the imagery's deepest level, resampled and sharpened once off the UI thread
+    private const int MaxEnhancedTiles = 300;
+    private static readonly SemaphoreSlim EnhanceSlots = new(Math.Max(1, Environment.ProcessorCount / 2));
+    private readonly Dictionary<EnhancedKey, EnhancedEntry> _enhanced = new();
+    private static int _enhanceFailureLogged;
     private long _frame;
 
     private Point? _pressAt;
@@ -259,18 +265,33 @@ public sealed class MapView : Control
                 var entry = GetOrRequest(provider, new TileKey(provider.DbId, tileZoom, wx >> shift, ty >> shift));
                 // a half-pixel overlap hides seams left by display scaling
                 var dest = new Rect(tx * tw - originX, ty * th - originY, tw + 0.5, th + 0.5);
-                foreach (var layer in entry.Layers)
+                if (shift == 0)
                 {
-                    if (shift == 0)
-                    {
+                    foreach (var layer in entry.Layers)
                         context.DrawImage(layer, dest);
-                        continue;
-                    }
+                    continue;
+                }
 
-                    var pw = layer.Size.Width / parts;
-                    var ph = layer.Size.Height / parts;
-                    var source = new Rect(Mod(wx, parts) * pw, Mod(ty, parts) * ph, pw, ph);
-                    context.DrawImage(layer, source, dest);
+                var parent = new TileKey(provider.DbId, tileZoom, wx >> shift, ty >> shift);
+                if (Enhanced(parent, entry, shift, Mod(wx, parts), Mod(ty, parts)) is { } sharp)
+                {
+                    // the whole bitmap, given in its pixels (Avalonia reads the source rectangle as pixels)
+                    foreach (var layer in sharp)
+                        context.DrawImage(layer, new Rect(0, 0, layer.PixelSize.Width, layer.PixelSize.Height), dest);
+                    continue;
+                }
+
+                // until the sharpened copy is ready: the screen's own smooth stretch
+                using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+                {
+                    foreach (var layer in entry.Layers)
+                    {
+                        // the source rectangle is in the bitmap's pixels, not its DIP size (a tile that says 72 dpi)
+                        var pw = (double)layer.PixelSize.Width / parts;
+                        var ph = (double)layer.PixelSize.Height / parts;
+                        var source = new Rect(Mod(wx, parts) * pw, Mod(ty, parts) * ph, pw, ph);
+                        context.DrawImage(layer, source, dest);
+                    }
                 }
             }
         }
@@ -566,6 +587,91 @@ public sealed class MapView : Control
         return Math.Clamp(zoom, min, Math.Max(min, max));
     }
 
+    /// <summary>
+    /// The enlarged, sharpened copy of part (<paramref name="sx"/>, <paramref name="sy"/>) of a deepest-level tile,
+    /// or null while it is made (it is started here once the tile has loaded).
+    /// </summary>
+    private Bitmap[]? Enhanced(TileKey parent, TileEntry entry, int shift, long sx, long sy)
+    {
+        var quality = MapOptions.HighQualityUpscale ? UpscaleQuality.High : UpscaleQuality.Fast;
+        var key = new EnhancedKey(parent, shift, sx, sy, quality);
+        if (_enhanced.TryGetValue(key, out var e))
+        {
+            e.LastUsed = _frame;
+            // a tile that came back with more layers (labels) is made again; one that failed is not retried
+            if (e.Pending || e.Source == entry.Encoded)
+                return e.Layers;
+        }
+
+        if (entry.Encoded.Length == 0 || entry.Loading)
+            return null;
+
+        e ??= new EnhancedEntry();
+        _enhanced[key] = e;
+        e.Pending = true;
+        e.LastUsed = _frame;
+        var source = entry.Encoded;
+        var scaling = Math.Clamp(TopLevel.GetTopLevel(this)?.RenderScaling ?? 1, 1, 2);
+        var parts = 1L << shift;
+        _ = Task.Run(async () =>
+        {
+            var made = new List<Bitmap>();
+            await EnhanceSlots.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                foreach (var bytes in source)
+                {
+                    if (TileUpscaler.Decode(bytes) is not var (pixels, w, h))
+                        continue;
+                    var side = (double)w / parts;
+                    var outSize = (int)Math.Round(w * scaling);
+                    // tiles are square: the part is side x side source pixels
+                    var big = TileUpscaler.Upscale(pixels, w, h, sx * side, sy * side, side, outSize, quality);
+                    var pin = System.Runtime.InteropServices.GCHandle.Alloc(big, System.Runtime.InteropServices.GCHandleType.Pinned);
+                    try
+                    {
+                        made.Add(new Bitmap(Avalonia.Platform.PixelFormats.Bgra8888, Avalonia.Platform.AlphaFormat.Premul,
+                            pin.AddrOfPinnedObject(), new PixelSize(outSize, outSize), new Vector(96, 96), outSize * 4));
+                    }
+                    finally
+                    {
+                        pin.Free();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                // once per run is enough to see why (it is not retried for that tile)
+                if (Interlocked.Exchange(ref _enhanceFailureLogged, 1) == 0)
+                    log4net.LogManager.GetLogger(typeof(MapView)).Warn($"map tile sharpening failed ({key})", ex);
+                made.ForEach(b => b.Dispose());
+                made.Clear();
+            }
+            finally
+            {
+                EnhanceSlots.Release();
+            }
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                e.Pending = false;
+                // made from this copy of the tile, even when nothing came of it (not tried again every frame)
+                e.Source = source;
+                if (!_enhanced.TryGetValue(key, out var current) || !ReferenceEquals(current, e) || made.Count == 0)
+                {
+                    made.ForEach(b => b.Dispose());
+                    return;
+                }
+
+                e.DisposeLayers();
+                e.Layers = made.ToArray();
+                e.Source = source;
+                InvalidateVisual();
+            });
+        });
+        return e.Layers;
+    }
+
     private TileEntry GetOrRequest(GMapProvider provider, TileKey key)
     {
         if (!_tiles.TryGetValue(key, out var entry))
@@ -594,6 +700,7 @@ public sealed class MapView : Control
     private async Task LoadAsync(GMapProvider provider, TileKey key, TileEntry entry, CancellationToken cancel)
     {
         var bitmaps = new List<Bitmap>();
+        var encoded = new List<byte[]>();
         var complete = false;
         var cancelled = false;
         try
@@ -603,6 +710,7 @@ public sealed class MapView : Control
             {
                 using var stream = new MemoryStream(bytes, writable: false);
                 bitmaps.Add(new Bitmap(stream));
+                encoded.Add(bytes);
             }
 
             complete = tile.Complete;
@@ -639,6 +747,7 @@ public sealed class MapView : Control
             {
                 entry.DisposeLayers();
                 entry.Layers = bitmaps.ToArray();
+                entry.Encoded = encoded.ToArray();
             }
             else
             {
@@ -668,6 +777,16 @@ public sealed class MapView : Control
 
     private void Evict()
     {
+        if (_enhanced.Count > MaxEnhancedTiles)
+        {
+            foreach (var (key, e) in _enhanced.Where(kv => kv.Value.LastUsed != _frame && !kv.Value.Pending)
+                         .OrderBy(kv => kv.Value.LastUsed).Take(_enhanced.Count - MaxEnhancedTiles * 3 / 4).ToList())
+            {
+                e.DisposeLayers();
+                _enhanced.Remove(key);
+            }
+        }
+
         if (_tiles.Count <= MaxCachedTiles)
             return;
 
@@ -688,10 +807,32 @@ public sealed class MapView : Control
 
     private readonly record struct TileKey(int ProviderId, int Zoom, long X, long Y);
 
+    private readonly record struct EnhancedKey(TileKey Parent, int Shift, long X, long Y, UpscaleQuality Quality);
+
+    private sealed class EnhancedEntry
+    {
+        public Bitmap[]? Layers;
+        /// <summary>The tile bytes it was made from (a reloaded tile makes it again).</summary>
+        public byte[][]? Source;
+        public bool Pending;
+        public long LastUsed;
+
+        public void DisposeLayers()
+        {
+            if (Layers == null)
+                return;
+            foreach (var layer in Layers)
+                layer.Dispose();
+            Layers = null;
+        }
+    }
+
     private sealed class TileEntry
     {
         /// <summary>Bottom to top; a hybrid map has imagery then labels.</summary>
         public Bitmap[] Layers = [];
+        /// <summary>The tile as downloaded, for an enlarged sharper copy at deeper zooms.</summary>
+        public byte[][] Encoded = [];
         public bool Loading;
         public bool Complete;
         public int Attempts;

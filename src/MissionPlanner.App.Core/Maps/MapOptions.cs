@@ -25,6 +25,9 @@ public static class MapOptions
     /// <summary>Mission Planner's "Show Airports" (on unless switched off).</summary>
     public const string ShowAirportsKey = "showairports";
 
+    /// <summary>Lanczos and a stronger sharpen for tiles enlarged past the imagery's deepest zoom (more CPU).</summary>
+    public const string HighQualityUpscaleKey = "next_map_hq_upscale";
+
     /// <summary>
     /// Points kept for the flown track when nothing is set. Mission Planner's default is 200 points taken every
     /// 0.3 s; this app keeps a point every 1.5 m instead, and has kept 2000 of them from the start.
@@ -46,6 +49,8 @@ public static class MapOptions
     public static bool DisplayCog => Settings.Instance.GetBoolean(DisplayCogKey, true);
 
     public static bool ShowAirports => Settings.Instance.GetBoolean(ShowAirportsKey, true);
+
+    public static bool HighQualityUpscale => Settings.Instance.GetBoolean(HighQualityUpscaleKey, false);
 
     public static bool DisplayHeading => Settings.Instance.GetBoolean(DisplayHeadingKey, true);
 
