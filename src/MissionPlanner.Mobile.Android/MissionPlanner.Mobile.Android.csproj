@@ -12,7 +12,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>MissionPlanner.Mobile.Android</RootNamespace>
     <ApplicationId>org.missionplanner.mp3</ApplicationId>
-    <ApplicationTitle>Mission Planner</ApplicationTitle>
+    <ApplicationTitle>Mission Planner 3</ApplicationTitle>
     <!-- 3.0.4b -> display 3.0.4b, version code 30004 -->
     <ApplicationDisplayVersion>$(MissionPlannerVersion)</ApplicationDisplayVersion>
     <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Add($([MSBuild]::Multiply($(Version.Split('.')[0]), 10000)), $([MSBuild]::Multiply($(Version.Split('.')[1]), 100)))), $(Version.Split('.')[2])))</ApplicationVersion>

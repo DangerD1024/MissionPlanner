@@ -16,9 +16,10 @@ namespace MissionPlanner.Mobile.Android;
 /// Plugging in a telemetry radio or flight controller offers to open the app (device_filter.xml).
 /// </summary>
 [Activity(
-    Label = "Mission Planner",
+    Label = "Mission Planner 3",
     Theme = "@style/MissionPlanner.Theme",
-    Icon = "@drawable/icon",
+    Icon = "@mipmap/ic_launcher",
+    RoundIcon = "@mipmap/ic_launcher_round",
     MainLauncher = true,
     LaunchMode = LaunchMode.SingleTop,
     ScreenOrientation = ScreenOrientation.FullUser,
