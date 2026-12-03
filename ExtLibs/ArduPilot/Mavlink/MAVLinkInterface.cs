@@ -2547,6 +2547,11 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
 
         public bool doDFUBoot(uint sysid, byte compid)
         {
+            // REBOOT_SHUTDOWN_ACTION_REBOOT_TO_ROM_BOOTLOADER
+            doCommand(sysid, compid, MAV_CMD.PREFLIGHT_REBOOT_SHUTDOWN,
+                6, 0, 0, 0, 0, 0, 0, false);
+            // the param sequence ArduPilot used before that action existed.
+            // Firmware that rebooted on the first command never sees it.
             doCommand(sysid, compid, MAV_CMD.PREFLIGHT_REBOOT_SHUTDOWN,
                 42, 24, 71, 99, 0, 0, 0, false);
 
@@ -6846,7 +6851,7 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
                             MAVlist[sysid, compid].cs.firmware = Firmwares.ArduPlane;
                             break;
 
-                        case MAV_TYPE n when (n >= MAV_TYPE.VTOL_DUOROTOR && n <= MAV_TYPE.VTOL_RESERVED5):
+                        case MAV_TYPE n when (n >= MAV_TYPE.VTOL_TAILSITTER_DUOROTOR && n <= MAV_TYPE.VTOL_RESERVED5):
                             MAVlist[sysid, compid].cs.firmware = Firmwares.ArduPlane;
                             break;
 
