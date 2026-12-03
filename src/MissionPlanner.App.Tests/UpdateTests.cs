@@ -21,7 +21,11 @@ public class UpdateTests
             { "name": "MissionPlanner-3.0.5b-win-x64.msi", "size": 5, "digest": "sha256:DIGEST",
               "browser_download_url": "https://example.invalid/MissionPlanner-3.0.5b-win-x64.msi" },
             { "name": "MissionPlanner-3.0.5b-linux-x64.tar.gz", "size": 7,
-              "browser_download_url": "https://example.invalid/MissionPlanner-3.0.5b-linux-x64.tar.gz" }
+              "browser_download_url": "https://example.invalid/MissionPlanner-3.0.5b-linux-x64.tar.gz" },
+            { "name": "MissionPlanner-3.0.5b-osx-arm64.dmg", "size": 7,
+              "browser_download_url": "https://example.invalid/MissionPlanner-3.0.5b-osx-arm64.dmg" },
+            { "name": "MissionPlanner-3.0.5b-osx-x64.dmg", "size": 7,
+              "browser_download_url": "https://example.invalid/MissionPlanner-3.0.5b-osx-x64.dmg" }
           ]
         }
         """;
