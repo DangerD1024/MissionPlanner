@@ -115,7 +115,7 @@ public class TlogReaderTests
     public void FirmwareFromHeartbeat()
     {
         Assert.AreEqual(MissionPlanner.ArduPilot.Firmwares.ArduPlane,
-            TlogReader.FirmwareOf((byte)MAVLink.MAV_TYPE.VTOL_QUADROTOR, (byte)MAVLink.MAV_AUTOPILOT.ARDUPILOTMEGA));
+            TlogReader.FirmwareOf((byte)MAVLink.MAV_TYPE.VTOL_TAILSITTER_QUADROTOR, (byte)MAVLink.MAV_AUTOPILOT.ARDUPILOTMEGA));
         Assert.AreEqual(MissionPlanner.ArduPilot.Firmwares.ArduRover,
             TlogReader.FirmwareOf((byte)MAVLink.MAV_TYPE.SURFACE_BOAT, (byte)MAVLink.MAV_AUTOPILOT.ARDUPILOTMEGA));
         Assert.IsNull(TlogReader.FirmwareOf((byte)MAVLink.MAV_TYPE.QUADROTOR, (byte)MAVLink.MAV_AUTOPILOT.GENERIC));

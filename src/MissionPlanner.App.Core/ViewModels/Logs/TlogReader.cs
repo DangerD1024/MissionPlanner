@@ -279,7 +279,7 @@ public sealed class TlogReader : LogSource
         {
             case MAVLink.MAV_TYPE.FIXED_WING:
             case MAVLink.MAV_TYPE.FLAPPING_WING:
-            case >= MAVLink.MAV_TYPE.VTOL_DUOROTOR and <= MAVLink.MAV_TYPE.VTOL_RESERVED5:
+            case >= MAVLink.MAV_TYPE.VTOL_TAILSITTER_DUOROTOR and <= MAVLink.MAV_TYPE.VTOL_RESERVED5:
                 return Firmwares.ArduPlane;
             case MAVLink.MAV_TYPE.QUADROTOR:
             case MAVLink.MAV_TYPE.TRICOPTER:

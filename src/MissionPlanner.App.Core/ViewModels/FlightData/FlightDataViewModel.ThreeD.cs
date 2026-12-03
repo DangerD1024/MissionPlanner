@@ -60,7 +60,7 @@ public sealed partial class FlightDataViewModel
         var hasPosition = s.IsConnected && Session.VehicleLocation.IsKnown(cs);
         var shape = s.Vehicle.aptype switch
         {
-            MAVLink.MAV_TYPE.FIXED_WING or MAVLink.MAV_TYPE.VTOL_DUOROTOR or MAVLink.MAV_TYPE.VTOL_QUADROTOR
+            MAVLink.MAV_TYPE.FIXED_WING or MAVLink.MAV_TYPE.VTOL_TAILSITTER_DUOROTOR or MAVLink.MAV_TYPE.VTOL_TAILSITTER_QUADROTOR
                 or MAVLink.MAV_TYPE.VTOL_TILTROTOR => VehicleShape.Plane,
             MAVLink.MAV_TYPE.GROUND_ROVER or MAVLink.MAV_TYPE.SURFACE_BOAT => VehicleShape.Rover,
             _ => VehicleShape.Multirotor,

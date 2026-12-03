@@ -24,7 +24,7 @@ public static class VehicleIcons
         switch (type)
         {
             case MAVLink.MAV_TYPE.FIXED_WING:
-            case >= MAVLink.MAV_TYPE.VTOL_DUOROTOR and <= MAVLink.MAV_TYPE.VTOL_RESERVED5:
+            case >= MAVLink.MAV_TYPE.VTOL_TAILSITTER_DUOROTOR and <= MAVLink.MAV_TYPE.VTOL_RESERVED5:
                 return VehicleIconKind.Plane;
             case MAVLink.MAV_TYPE.GROUND_ROVER:
                 return VehicleIconKind.Rover;
