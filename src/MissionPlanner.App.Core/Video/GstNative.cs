@@ -196,6 +196,49 @@ internal static class GstNative
     /// <summary>"GStreamer 1.28.2" once initialised.</summary>
     public static string? Version { get; private set; }
 
+    private static volatile bool _buildingRegistry;
+
+    /// <summary>
+    /// True while the first load builds the plugin registry (the first start after installing: the bundled
+    /// GStreamer's plugins are scanned once, a few seconds; later loads take milliseconds).
+    /// </summary>
+    public static bool IsBuildingRegistry => _buildingRegistry;
+
+    /// <summary>Raised (on the loading thread) when <see cref="IsBuildingRegistry"/> changes.</summary>
+    public static event Action? BuildingRegistryChanged;
+
+    /// <summary>The registry cache the bundled GStreamer uses (in the data folder), or null without a bundled copy.</summary>
+    public static string? BundledRegistryPath
+    {
+        get
+        {
+            if (!OperatingSystem.IsWindows() || !Directory.Exists(Path.Combine(BundledRoot, "lib", "gstreamer-1.0")))
+                return null;
+            try
+            {
+                return Path.Combine(MissionPlanner.Utilities.Settings.GetDataDirectory(), RegistryFileName);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+    }
+
+    public const string RegistryFileName = "gstreamer-registry.bin";
+
+    /// <summary>Whether the bundled GStreamer still has to build its registry: not loaded yet, and no registry file.</summary>
+    public static bool RegistryBuildDue
+    {
+        get
+        {
+            var registry = BundledRegistryPath;
+            return RegistryBuildDueFor(registry != null, registry != null && File.Exists(registry), _tried);
+        }
+    }
+
+    internal static bool RegistryBuildDueFor(bool bundled, bool registryExists, bool loaded) => bundled && !registryExists && !loaded;
+
     /// <summary>Loads and initialises GStreamer once; later calls return the first answer.</summary>
     public static bool TryInitialize(out string? error)
     {
@@ -203,7 +246,11 @@ internal static class GstNative
         {
             if (!_tried)
             {
+                var building = RegistryBuildDue;
                 _tried = true;
+                if (building)
+                    SetBuildingRegistry(true);
+                var watch = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
                     _error = Initialize();
@@ -212,6 +259,13 @@ internal static class GstNative
                 {
                     _error = "GStreamer could not be loaded: " + ex.Message;
                 }
+                finally
+                {
+                    if (building)
+                        SetBuildingRegistry(false);
+                }
+
+                Log.Info($"GStreamer loaded in {watch.ElapsedMilliseconds} ms{(building ? " (plugin registry built)" : "")}");
 
                 if (_error != null)
                     Log.Warn(_error);
@@ -221,6 +275,19 @@ internal static class GstNative
 
             error = _error;
             return _error == null;
+        }
+    }
+
+    private static void SetBuildingRegistry(bool on)
+    {
+        _buildingRegistry = on;
+        try
+        {
+            BuildingRegistryChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("registry progress", ex);
         }
     }
 
@@ -442,7 +509,7 @@ internal static class GstNative
         try
         {
             // the install folder is read-only; the registry cache goes with the app's data
-            var registry = Path.Combine(MissionPlanner.Utilities.Settings.GetDataDirectory(), "gstreamer-registry.bin");
+            var registry = Path.Combine(MissionPlanner.Utilities.Settings.GetDataDirectory(), RegistryFileName);
             Environment.SetEnvironmentVariable("GST_REGISTRY_1_0", registry);
         }
         catch (Exception)

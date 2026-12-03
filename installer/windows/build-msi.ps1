@@ -1,6 +1,7 @@
 <#
   Builds the Windows installer for Mission Planner 3 (src/MissionPlanner.App):
-    1. publishes the app self-contained for win-x64 (no .NET install needed on the target PC), with
+    1. publishes the app self-contained for win-x64 (no .NET install needed on the target PC), precompiled
+       (ReadyToRun, set in MissionPlanner.App.csproj: the first start after installing is less than half as long), with
        the bundled dfu-util for STM32 DFU flashing in Tools\dfu-util (src\MissionPlanner.App\Tools\dfu-util)
     2. adds SDL2.dll (joystick support; zlib licence) from libsdl.org's release
     3. adds GStreamer (video behind the HUD, streaming): the official MSVC runtime, unpacked (not

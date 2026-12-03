@@ -4329,7 +4329,16 @@
     "Confirm parameter changes before writing": "Potwierdzaj zmiany parametrów przed zapisem",
     "The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don't ask again in that question.": "Pełna lista i drzewo parametrów pokazują zmiany i pytają przed zapisem parametrów. Wyłącza się przez zaznaczenie „Nie pytaj ponownie” w tym pytaniu.",
     "Full screen": "Pełny ekran",
-    "Hides the status and navigation bars; swipe in from the edge to show them.": "Ukrywa pasek stanu i pasek nawigacji; przesuń od krawędzi ekranu, aby je pokazać."
+    "Hides the status and navigation bars; swipe in from the edge to show them.": "Ukrywa pasek stanu i pasek nawigacji; przesuń od krawędzi ekranu, aby je pokazać.",
+    "Sharper enlarged imagery at deep zoom (more CPU)": "Ostrzejsze powiększone zdjęcia przy dużym przybliżeniu (większe obciążenie CPU)",
+    "Past the deepest level of the imagery the map enlarges the last tiles, always resampled and sharpened. This uses a heavier filter (Lanczos) and stronger sharpening.": "Poza najgłębszym poziomem zdjęć mapa powiększa ostatnie kafelki, zawsze z przepróbkowaniem i wyostrzeniem. Ta opcja używa cięższego filtra (Lanczos) i mocniejszego wyostrzania.",
+    "Preparing video components (first start only)": "Przygotowywanie komponentów wideo (tylko przy pierwszym uruchomieniu)",
+    "First start after installing or updating: the new program files are loaded and checked once, so this start takes longer than the next ones.": "Pierwsze uruchomienie po instalacji lub aktualizacji: nowe pliki programu są jednorazowo wczytywane i sprawdzane, więc to uruchomienie trwa dłużej niż następne.",
+    "Loading settings and maps": "Wczytywanie ustawień i map",
+    "Starting vehicle services": "Uruchamianie usług pojazdu",
+    "Preparing the screens": "Przygotowywanie ekranów",
+    "Building the main window": "Tworzenie okna głównego",
+    "Opening the main window": "Otwieranie okna głównego"
   },
   "strings": {
     "'H'": "Tryb lotu 1",

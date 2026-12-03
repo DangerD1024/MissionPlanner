@@ -92,6 +92,9 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>The update banner at the top of the window.</summary>
     public Updates.UpdateViewModel Updates => _services.Updates;
 
+    /// <summary>The first start's background GStreamer plugin scan, shown at the bottom of the window while it runs.</summary>
+    public Core.Video.VideoPreparation VideoPreparation => Core.Video.VideoPreparation.Instance;
+
     // ---- toast (AppServices.Notify) -----------------------------------------------------------
 
     [ObservableProperty]

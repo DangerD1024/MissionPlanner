@@ -4373,7 +4373,16 @@
     "Confirm parameter changes before writing": "Подтверждать изменения параметров перед записью",
     "The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don't ask again in that question.": "Полный список и дерево параметров показывают изменения и спрашивают перед записью параметров. Отключается отметкой «Больше не спрашивать» в этом запросе.",
     "Full screen": "Полноэкранный режим",
-    "Hides the status and navigation bars; swipe in from the edge to show them.": "Скрывает строку состояния и панель навигации; чтобы показать их, проведите от края экрана."
+    "Hides the status and navigation bars; swipe in from the edge to show them.": "Скрывает строку состояния и панель навигации; чтобы показать их, проведите от края экрана.",
+    "Sharper enlarged imagery at deep zoom (more CPU)": "Более чёткое увеличенное изображение на крупном масштабе (больше нагрузка на ЦП)",
+    "Past the deepest level of the imagery the map enlarges the last tiles, always resampled and sharpened. This uses a heavier filter (Lanczos) and stronger sharpening.": "За пределами самого детального уровня снимков карта увеличивает последние плитки, всегда с передискретизацией и повышением резкости. Этот параметр включает более тяжёлый фильтр (Ланцош) и более сильное повышение резкости.",
+    "Preparing video components (first start only)": "Подготовка видеокомпонентов (только при первом запуске)",
+    "First start after installing or updating: the new program files are loaded and checked once, so this start takes longer than the next ones.": "Первый запуск после установки или обновления: новые файлы программы загружаются и проверяются один раз, поэтому этот запуск длится дольше следующих.",
+    "Loading settings and maps": "Загрузка настроек и карт",
+    "Starting vehicle services": "Запуск служб аппарата",
+    "Preparing the screens": "Подготовка экранов",
+    "Building the main window": "Создание главного окна",
+    "Opening the main window": "Открытие главного окна"
   },
   "strings": {
     "'Plus'": "«Плюс»",

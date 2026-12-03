@@ -9,6 +9,11 @@
     <ApplicationIcon>Assets\mpdesktop.ico</ApplicationIcon>
     <!-- compiled bindings are the default in Avalonia 12; stated so it survives a downgrade -->
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- published builds (installers, update packages: dotnet publish -r <rid>) are precompiled to native code
+         (ReadyToRun) instead of compiled method by method at run time. Measured on Windows: the first start
+         after installing 7.5-8.8 s -> 3.3-3.6 s to an idle main window, later starts 1.9-2.2 s -> 1.3-1.5 s,
+         for about 100 MB more on disk. -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
   </PropertyGroup>
 
   <ItemGroup>

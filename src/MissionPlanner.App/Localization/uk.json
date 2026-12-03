@@ -3898,7 +3898,16 @@
     "Confirm parameter changes before writing": "Підтверджувати зміни параметрів перед записом",
     "The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don't ask again in that question.": "Повний список і дерево параметрів показують зміни та запитують перед записом параметрів. Вимикається позначкою «Більше не питати» в цьому запиті.",
     "Full screen": "Повний екран",
-    "Hides the status and navigation bars; swipe in from the edge to show them.": "Ховає рядок стану й панель навігації; щоб їх показати, проведіть від краю екрана."
+    "Hides the status and navigation bars; swipe in from the edge to show them.": "Ховає рядок стану й панель навігації; щоб їх показати, проведіть від краю екрана.",
+    "Sharper enlarged imagery at deep zoom (more CPU)": "Чіткіше збільшене зображення на великому масштабі (більше навантаження на ЦП)",
+    "Past the deepest level of the imagery the map enlarges the last tiles, always resampled and sharpened. This uses a heavier filter (Lanczos) and stronger sharpening.": "За межами найглибшого рівня знімків мапа збільшує останні плитки, завжди з передискретизацією та підвищенням різкості. Цей параметр вмикає важчий фільтр (Ланцош) і сильніше підвищення різкості.",
+    "Preparing video components (first start only)": "Підготовка відеокомпонентів (лише під час першого запуску)",
+    "First start after installing or updating: the new program files are loaded and checked once, so this start takes longer than the next ones.": "Перший запуск після встановлення або оновлення: нові файли програми завантажуються й перевіряються один раз, тому цей запуск триває довше, ніж наступні.",
+    "Loading settings and maps": "Завантаження налаштувань і карт",
+    "Starting vehicle services": "Запуск служб апарата",
+    "Preparing the screens": "Підготовка екранів",
+    "Building the main window": "Створення головного вікна",
+    "Opening the main window": "Відкриття головного вікна"
   },
   "strings": {
     "'H'": "'Г'",

@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:MissionPlanner.App.Localization"
+        x:Class="MissionPlanner.App.Views.StartupWindow"
+        Title="Mission Planner"
+        Icon="/Assets/mpdesktop.ico"
+        Width="460" SizeToContent="Height" CanResize="False"
+        WindowDecorations="None" WindowStartupLocation="CenterScreen" Topmost="False"
+        Background="{DynamicResource Bg2}">
+  <!-- the first start of a newly installed build (App.StartWithProgressAsync); closes when the main window is up -->
+  <Border BorderBrush="{DynamicResource Accent}" BorderThickness="0,4,0,0" Padding="24,20">
+    <StackPanel Spacing="10">
+      <StackPanel Orientation="Horizontal" Spacing="14">
+        <Image Source="/Assets/mission-planner-128.png" Width="48" Height="48" />
+        <StackPanel VerticalAlignment="Center" Spacing="2">
+          <TextBlock Text="Mission Planner" FontSize="20" FontWeight="SemiBold" />
+          <TextBlock x:Name="VersionText" Classes="muted" FontSize="12" />
+        </StackPanel>
+      </StackPanel>
+      <TextBlock x:Name="StepText" FontWeight="SemiBold" Margin="0,6,0,0" />
+      <ProgressBar x:Name="Bar" Minimum="0" Maximum="100" Height="6" MinHeight="6" Foreground="{DynamicResource Accent}" />
+      <TextBlock Text="{l:Tr 'First start after installing or updating: the new program files are loaded and checked once, so this start takes longer than the next ones.'}"
+                 Classes="muted" FontSize="12" TextWrapping="Wrap" />
+    </StackPanel>
+  </Border>
+</Window>

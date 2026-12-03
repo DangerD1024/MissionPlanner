@@ -20,6 +20,7 @@ public sealed partial class HudVideoViewModel : ObservableObject, IDisposable
     private readonly VideoSettings _settings;
     private VideoSourceConfig? _playing;
     private string? _startError;
+    private readonly Action _onRegistry;
 
     public HudVideoViewModel(AppServices services, IVideoSettingsStore store, IVideoStream stream)
     {
@@ -28,6 +29,9 @@ public sealed partial class HudVideoViewModel : ObservableObject, IDisposable
         Stream = stream;
         _settings = VideoSettings.Load(store);
         stream.StateChanged += (_, _) => services.Dispatcher.Post(SyncState);
+        // the status line says when the first start's plugin scan holds the video up, and stops saying it after
+        _onRegistry = () => services.Dispatcher.Post(SyncState);
+        GstNative.BuildingRegistryChanged += _onRegistry;
         _threeD = bool.TryParse(store.Get(ThreeDKey), out var on) && on;
         _threeDFallback = bool.TryParse(store.Get(ThreeDFallbackKey), out var fallback) && fallback;
         Synthetic.SyntheticScene.For(services).DrawDistance = DrawDistanceKm * 1000;
@@ -231,7 +235,11 @@ public sealed partial class HudVideoViewModel : ObservableObject, IDisposable
         Start(source);
     }
 
-    public void Dispose() => Stream.Dispose();
+    public void Dispose()
+    {
+        GstNative.BuildingRegistryChanged -= _onRegistry;
+        Stream.Dispose();
+    }
 
     private void Fail(string message)
     {
@@ -250,7 +258,7 @@ public sealed partial class HudVideoViewModel : ObservableObject, IDisposable
 
         var state = Stream.State;
         State = state;
-        StatusText = VideoLayout.StatusText(state, Stream.Error);
+        StatusText = VideoLayout.StatusText(state, Stream.Error, GstNative.IsBuildingRegistry || GstNative.RegistryBuildDue);
     }
 
     private void Save() => _settings.Save(_store);

@@ -46,8 +46,12 @@ public static class VideoLayout
     }
 
     /// <summary>The HUD's video status line; empty when there is nothing to say.</summary>
-    public static string StatusText(VideoStreamState state, string? error)
+    /// <param name="preparing">GStreamer is scanning its plugins (first start only), which holds up the start.</param>
+    public static string StatusText(VideoStreamState state, string? error, bool preparing = false)
     {
+        if (preparing && state == VideoStreamState.Connecting)
+            return VideoPreparation.RunningText + "…";
+
         // GStreamer's messages end with a full stop; ours add their own
         var why = error?.Trim().TrimEnd('.');
         return state switch

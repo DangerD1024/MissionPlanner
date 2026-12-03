@@ -60,7 +60,13 @@ public static class AppStartup
         Settings.Instance.UserAgent = $"MissionPlanner/{AppVersion.Display} (+https://ardupilot.org/planner/)";
 
         MapTiles.Initialize();
+
+        // whether GMap.NET has tiles queued for its disk cache (see FinishTileCache)
+        GMap.NET.GMaps.Instance.OnTileCacheStart += () => TileCacheIdle.Reset();
+        GMap.NET.GMaps.Instance.OnTileCacheComplete += () => TileCacheIdle.Set();
     }
+
+    private static readonly ManualResetEventSlim TileCacheIdle = new(true);
 
     public static void Shutdown()
     {
@@ -72,6 +78,31 @@ public static class AppStartup
         catch (Exception ex)
         {
             Log.Error("settings save", ex);
+        }
+
+        FinishTileCache();
+    }
+
+    /// <summary>
+    /// GMap.NET writes downloaded map tiles to its disk cache on a foreground thread, a third of a second
+    /// apart, then waits half a minute for more before the thread ends. Left alone that kept the process
+    /// running for about 45 s after the window closed (and the program files locked for an update). The tiles
+    /// still queued are written without pauses, for up to two seconds, and the thread is then stopped.
+    /// </summary>
+    public static void FinishTileCache()
+    {
+        try
+        {
+            var gmaps = GMap.NET.GMaps.Instance;
+            gmaps.CacheOnIdleRead = false;
+            gmaps.BoostCacheEngine = true;
+            if (!TileCacheIdle.Wait(TimeSpan.FromSeconds(2)))
+                Log.Info("map tiles still queued for the disk cache at exit are dropped");
+            gmaps.CancelTileCaching();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("tile cache at exit", ex);
         }
     }
 

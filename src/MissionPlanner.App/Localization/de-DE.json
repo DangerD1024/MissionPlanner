@@ -4329,7 +4329,16 @@
     "Confirm parameter changes before writing": "Parameteränderungen vor dem Schreiben bestätigen",
     "The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don't ask again in that question.": "Die vollständige Parameterliste und der Parameterbaum zeigen die Änderungen und fragen vor dem Schreiben nach. Wird durch Ankreuzen von „Nicht mehr fragen“ in dieser Abfrage abgeschaltet.",
     "Full screen": "Vollbild",
-    "Hides the status and navigation bars; swipe in from the edge to show them.": "Blendet Statusleiste und Navigationsleiste aus; zum Einblenden vom Rand her wischen."
+    "Hides the status and navigation bars; swipe in from the edge to show them.": "Blendet Statusleiste und Navigationsleiste aus; zum Einblenden vom Rand her wischen.",
+    "Sharper enlarged imagery at deep zoom (more CPU)": "Schärfere vergrößerte Bilder bei starkem Zoom (mehr CPU)",
+    "Past the deepest level of the imagery the map enlarges the last tiles, always resampled and sharpened. This uses a heavier filter (Lanczos) and stronger sharpening.": "Jenseits der tiefsten Bildstufe vergrößert die Karte die letzten Kacheln, immer neu abgetastet und geschärft. Diese Option nutzt einen aufwendigeren Filter (Lanczos) und stärkeres Schärfen.",
+    "Preparing video components (first start only)": "Videokomponenten werden vorbereitet (nur beim ersten Start)",
+    "First start after installing or updating: the new program files are loaded and checked once, so this start takes longer than the next ones.": "Erster Start nach der Installation oder einem Update: Die neuen Programmdateien werden einmalig geladen und geprüft, daher dauert dieser Start länger als die folgenden.",
+    "Loading settings and maps": "Einstellungen und Karten werden geladen",
+    "Starting vehicle services": "Fahrzeugdienste werden gestartet",
+    "Preparing the screens": "Ansichten werden vorbereitet",
+    "Building the main window": "Hauptfenster wird aufgebaut",
+    "Opening the main window": "Hauptfenster wird geöffnet"
   },
   "strings": {
     "'X' , 'Y6A'": "'X'",

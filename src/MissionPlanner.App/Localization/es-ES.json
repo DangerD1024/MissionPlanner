@@ -4329,7 +4329,16 @@
     "Confirm parameter changes before writing": "Confirmar los cambios de parámetros antes de escribir",
     "The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don't ask again in that question.": "La lista completa y el árbol de parámetros muestran los cambios y preguntan antes de escribir los parámetros. Se desactiva marcando «No volver a preguntar» en esa pregunta.",
     "Full screen": "Pantalla completa",
-    "Hides the status and navigation bars; swipe in from the edge to show them.": "Oculta la barra de estado y la barra de navegación; desliza desde el borde para mostrarlas."
+    "Hides the status and navigation bars; swipe in from the edge to show them.": "Oculta la barra de estado y la barra de navegación; desliza desde el borde para mostrarlas.",
+    "Sharper enlarged imagery at deep zoom (more CPU)": "Imágenes ampliadas más nítidas con zoom profundo (más CPU)",
+    "Past the deepest level of the imagery the map enlarges the last tiles, always resampled and sharpened. This uses a heavier filter (Lanczos) and stronger sharpening.": "Más allá del nivel más detallado de las imágenes, el mapa amplía las últimas teselas, siempre remuestreadas y enfocadas. Esta opción usa un filtro más pesado (Lanczos) y un enfoque más fuerte.",
+    "Preparing video components (first start only)": "Preparando los componentes de vídeo (solo en el primer inicio)",
+    "First start after installing or updating: the new program files are loaded and checked once, so this start takes longer than the next ones.": "Primer inicio tras instalar o actualizar: los nuevos archivos del programa se cargan y se comprueban una sola vez, por lo que este inicio tarda más que los siguientes.",
+    "Loading settings and maps": "Cargando la configuración y los mapas",
+    "Starting vehicle services": "Iniciando los servicios del vehículo",
+    "Preparing the screens": "Preparando las pantallas",
+    "Building the main window": "Creando la ventana principal",
+    "Opening the main window": "Abriendo la ventana principal"
   },
   "strings": {
     "'H'": "Modo de Vuelo 1",

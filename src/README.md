@@ -47,6 +47,12 @@ MP_TEST_SERIAL_PORT=/dev/serial/by-id/usb-ArduPilot_...-if00 dotnet test src/Mis
 
 `MP_LOG_TILES=1` prints map tile request failures to the console.
 
+The first start of a newly installed or updated build (`App.Core/FirstStart.cs`: version and executable time,
+kept in the settings) shows a small startup window with the steps and a progress bar until the main window
+is up; `MP_STARTUP_WINDOW=1` shows it on any start. On Windows the same first start builds the bundled
+GStreamer's plugin registry in the background (`Video/VideoPreparation.cs`, a note at the bottom of the
+window), so the first video starts at once. Published builds are ReadyToRun (`MissionPlanner.App.csproj`).
+
 ### Phone app
 
 ```sh

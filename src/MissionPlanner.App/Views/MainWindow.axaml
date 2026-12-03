@@ -206,6 +206,15 @@
       </StackPanel>
     </Border>
 
+    <!-- the first start's GStreamer plugin scan (VideoPreparation), in the background: a note while it runs -->
+    <Border Grid.Row="2" Classes="apptoast" IsVisible="{Binding VideoPreparation.IsRunning}" IsHitTestVisible="False"
+            HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="20,0,0,20" Padding="12,8" CornerRadius="6" BorderThickness="4,0,0,0">
+      <StackPanel Spacing="6" Width="300">
+        <TextBlock Text="{l:Tr 'Preparing video components (first start only)'}" FontSize="12" TextWrapping="Wrap" />
+        <ProgressBar IsIndeterminate="True" Height="4" MinHeight="4" Foreground="{DynamicResource Accent}" />
+      </StackPanel>
+    </Border>
+
     <!-- AppServices.Notify: outcomes that need no answer ("12 parameters saved"); goes away by itself -->
     <Border Grid.Row="2" Classes="apptoast" Classes.error="{Binding ToastIsError}" Classes.warn="{Binding ToastIsWarning}"
             IsVisible="{Binding IsToastVisible}" HorizontalAlignment="Right" VerticalAlignment="Bottom"

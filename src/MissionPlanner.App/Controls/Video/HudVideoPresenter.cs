@@ -153,7 +153,7 @@ public sealed class HudVideoPresenter
         {
             UseSource(video.Stream);
             _hud.Camera = null;
-            _hud.VideoStatus = video.StatusText;
+            _hud.VideoStatus = Core.Localization.L.Tr(video.StatusText);
             _hud.VideoAspect = video.Aspect;
             if (!video.ShowsFrame)
                 _hud.VideoFrame = null;
