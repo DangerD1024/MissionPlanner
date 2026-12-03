@@ -150,6 +150,11 @@
           </ListBox>
           <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
                      Text="{l:Tr 'Auto follows the phone; Portrait or Landscape keeps the screen one way.'}" />
+          <StackPanel Spacing="4" IsVisible="{Binding CanFullScreen}">
+            <CheckBox IsChecked="{Binding IsFullScreen}" Content="{l:Tr 'Full screen'}" FontSize="14" />
+            <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                       Text="{l:Tr 'Hides the status and navigation bars; swipe in from the edge to show them.'}" />
+          </StackPanel>
         </StackPanel>
       </Border>
 

@@ -11,7 +11,8 @@ using Avalonia.Android;
 namespace MissionPlanner.Mobile.Android;
 
 /// <summary>
-/// Turns with the phone (or as set on the Link tab); the screen stays on while the app is open.
+/// Turns with the phone (or as set on the Link tab); the screen stays on while the app is open. Full screen
+/// (status and navigation bars hidden until swiped in) unless switched off on the Link tab.
 /// Plugging in a telemetry radio or flight controller offers to open the app (device_filter.xml).
 /// </summary>
 [Activity(
@@ -81,12 +82,48 @@ public sealed class MainActivity : AvaloniaMainActivity
 
     private void Follow(global::MissionPlanner.App.Core.ViewModels.Mobile.MobileShellViewModel shell)
     {
+        _shell = shell;
         Apply(shell.Orientation);
+        ApplyFullScreen();
         shell.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(shell.Orientation))
                 Apply(shell.Orientation);
+            else if (e.PropertyName == nameof(shell.IsFullScreen))
+                ApplyFullScreen();
         };
+    }
+
+    private global::MissionPlanner.App.Core.ViewModels.Mobile.MobileShellViewModel? _shell;
+    private bool _fullScreen;
+
+    /// <summary>Full screen as set on the Link tab (Android forgets it on the way back from the background, a dialog or a turn).</summary>
+    private void ApplyFullScreen()
+    {
+        if (Window is not { } window || _shell == null)
+            return;
+        var on = _shell.IsFullScreen;
+        AndroidFullScreen.Apply(window, on, _fullScreen);
+        _fullScreen = on;
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        ApplyFullScreen();
+    }
+
+    public override void OnWindowFocusChanged(bool hasFocus)
+    {
+        base.OnWindowFocusChanged(hasFocus);
+        if (hasFocus)
+            ApplyFullScreen();
+    }
+
+    public override void OnConfigurationChanged(global::Android.Content.Res.Configuration newConfig)
+    {
+        base.OnConfigurationChanged(newConfig);
+        ApplyFullScreen();
     }
 
     private void Apply(global::MissionPlanner.App.Core.ViewModels.Mobile.ScreenOrientationMode mode) =>

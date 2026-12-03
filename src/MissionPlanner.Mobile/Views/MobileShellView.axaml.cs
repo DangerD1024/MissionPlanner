@@ -139,6 +139,10 @@ public sealed partial class MobileShellView : UserControl
         _top = TopLevel.GetTopLevel(this);
         if (_top != null)
             _top.BackRequested += OnBack;
+        _shell = Vm;
+        if (_shell != null)
+            _shell.PropertyChanged += OnShellChanged;
+        ApplyFullScreen();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -147,6 +151,34 @@ public sealed partial class MobileShellView : UserControl
         if (_top != null)
             _top.BackRequested -= OnBack;
         _top = null;
+        if (_shell != null)
+            _shell.PropertyChanged -= OnShellChanged;
+        _shell = null;
+    }
+
+    private MobileShellViewModel? _shell;
+
+    private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MobileShellViewModel.IsFullScreen))
+            ApplyFullScreen();
+    }
+
+    /// <summary>
+    /// Full screen (Android): the window goes edge to edge (also into the camera cutout) with the system bars
+    /// hidden. The platform keeps them hidden; here Avalonia is told the same, so it does not show them again when
+    /// the app comes back, and its safe area (the cutout) becomes the shell's padding, which keeps every control
+    /// clear of the notch. Bars swiped in lie over the app for a moment and do not move it.
+    /// </summary>
+    private void ApplyFullScreen()
+    {
+        if (_top?.InsetsManager is not { } insets || _shell is not { CanFullScreen: true } shell)
+            return;
+        var on = shell.IsFullScreen;
+        // the bar colour Avalonia puts back when edge to edge is switched off again
+        insets.SystemBarColor ??= Avalonia.Media.Color.Parse("#0B0E13");
+        insets.DisplayEdgeToEdgePreference = on;
+        insets.IsSystemBarVisible = !on;
     }
 
     /// <summary>Android's back: closes a sheet, then the mode picker, then returns to Fly.</summary>

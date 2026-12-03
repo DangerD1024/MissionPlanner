@@ -4327,7 +4327,9 @@
     "Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer opens the memory mapping named \"mp-hud\" (OpenFileMapping) or maps the file {0}, which stays in memory.": "Surowe klatki BGRA, bez kodowania i sieci: opóźnienie około jednej klatki. Program na tym komputerze otwiera mapowanie pamięci o nazwie \"mp-hud\" (OpenFileMapping) lub mapuje plik {0}, który pozostaje w pamięci.",
     "Don't ask again, just write": "Nie pytaj ponownie, po prostu zapisuj",
     "Confirm parameter changes before writing": "Potwierdzaj zmiany parametrów przed zapisem",
-    "The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don't ask again in that question.": "Pełna lista i drzewo parametrów pokazują zmiany i pytają przed zapisem parametrów. Wyłącza się przez zaznaczenie „Nie pytaj ponownie” w tym pytaniu."
+    "The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don't ask again in that question.": "Pełna lista i drzewo parametrów pokazują zmiany i pytają przed zapisem parametrów. Wyłącza się przez zaznaczenie „Nie pytaj ponownie” w tym pytaniu.",
+    "Full screen": "Pełny ekran",
+    "Hides the status and navigation bars; swipe in from the edge to show them.": "Ukrywa pasek stanu i pasek nawigacji; przesuń od krawędzi ekranu, aby je pokazać."
   },
   "strings": {
     "'H'": "Tryb lotu 1",

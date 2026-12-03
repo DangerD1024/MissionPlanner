@@ -4326,7 +4326,9 @@
     "Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer opens the memory mapping named \"mp-hud\" (OpenFileMapping) or maps the file {0}, which stays in memory.": "Images BGRA brutes, sans encodage ni réseau : environ une image de retard. Un programme sur cet ordinateur ouvre le mappage mémoire nommé \"mp-hud\" (OpenFileMapping) ou mappe le fichier {0}, qui reste en mémoire.",
     "Don't ask again, just write": "Ne plus demander, écrire directement",
     "Confirm parameter changes before writing": "Confirmer les modifications de paramètres avant l'écriture",
-    "The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don't ask again in that question.": "La liste complète et l'arborescence des paramètres affichent les modifications et demandent confirmation avant l'écriture. Se désactive en cochant « Ne plus demander » dans cette question."
+    "The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don't ask again in that question.": "La liste complète et l'arborescence des paramètres affichent les modifications et demandent confirmation avant l'écriture. Se désactive en cochant « Ne plus demander » dans cette question.",
+    "Full screen": "Plein écran",
+    "Hides the status and navigation bars; swipe in from the edge to show them.": "Masque la barre d'état et la barre de navigation ; balayez depuis le bord pour les afficher."
   },
   "strings": {
     "'H'": "Configuration Chassis",

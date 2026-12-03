@@ -20,6 +20,8 @@ public class MobileTests
         Settings.Instance.Remove("next_mobile_hud_large");
         Settings.Instance.Remove("next_mobile_map_main");
         Settings.Instance.Remove(MobileShellViewModel.OrientationKey);
+        Settings.Instance.Remove(MobileShellViewModel.FullScreenKey);
+        MobileShellViewModel.FullScreenSupported = false;
     }
 
     [TestMethod]
@@ -223,5 +225,40 @@ public class MobileTests
         shell.ToggleHudSizeCommand.Execute(null);
         Assert.IsFalse(shell.IsHudLarge);
         Assert.AreEqual("False", Settings.Instance["next_mobile_hud_large"]);
+    }
+
+    [TestMethod]
+    public void FullScreenIsOnByDefaultAndRemembered()
+    {
+        var services = FakeUi.Services(out _);
+        Settings.Instance.Remove(MobileShellViewModel.FullScreenKey);
+        var shell = new MobileShellViewModel(services);
+        Assert.AreEqual("next_android_fullscreen", MobileShellViewModel.FullScreenKey);
+        Assert.IsTrue(shell.IsFullScreen);
+
+        var changed = new List<string?>();
+        shell.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        shell.IsFullScreen = false;
+        CollectionAssert.Contains(changed, nameof(MobileShellViewModel.IsFullScreen));
+        Assert.AreEqual("False", Settings.Instance[MobileShellViewModel.FullScreenKey]);
+        Assert.IsFalse(new MobileShellViewModel(services).IsFullScreen);
+
+        shell.IsFullScreen = true;
+        Assert.AreEqual("True", Settings.Instance[MobileShellViewModel.FullScreenKey]);
+        Assert.IsTrue(new MobileShellViewModel(services).IsFullScreen);
+
+        // a broken value falls back to the default
+        Settings.Instance[MobileShellViewModel.FullScreenKey] = "maybe";
+        Assert.IsTrue(new MobileShellViewModel(services).IsFullScreen);
+    }
+
+    [TestMethod]
+    public void FullScreenSwitchOnlyWhereThePlatformHasIt()
+    {
+        var services = FakeUi.Services(out _);
+        MobileShellViewModel.FullScreenSupported = false;
+        Assert.IsFalse(new MobileShellViewModel(services).CanFullScreen);
+        MobileShellViewModel.FullScreenSupported = true;
+        Assert.IsTrue(new MobileShellViewModel(services).CanFullScreen);
     }
 }

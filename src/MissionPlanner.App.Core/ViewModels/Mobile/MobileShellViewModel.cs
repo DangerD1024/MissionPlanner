@@ -413,6 +413,28 @@ public sealed partial class MobileShellViewModel : ObservableObject
         MissionPlanner.Utilities.Settings.Instance.Save();
     }
 
+    // ---- full screen (Android) ---------------------------------------------------------------
+
+    public const string FullScreenKey = "next_android_fullscreen";
+
+    /// <summary>Set by a platform head that can hide the system bars (Android), before the shell is made.</summary>
+    public static bool FullScreenSupported { get; set; }
+
+    public bool CanFullScreen => FullScreenSupported;
+
+    /// <summary>
+    /// The app over the status and navigation bars (a swipe from the edge shows them for a moment). On by
+    /// default: the map and HUD get the whole screen, as in other ground stations.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isFullScreen = MissionPlanner.Utilities.Settings.Instance.GetBoolean(FullScreenKey, true);
+
+    partial void OnIsFullScreenChanged(bool value)
+    {
+        MissionPlanner.Utilities.Settings.Instance[FullScreenKey] = value.ToString();
+        MissionPlanner.Utilities.Settings.Instance.Save();
+    }
+
     /// <summary>Set by the view from its size: wider than tall.</summary>
     [ObservableProperty]
     private bool _isLandscape;

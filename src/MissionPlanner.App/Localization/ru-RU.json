@@ -4328,7 +4328,9 @@
     "Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer opens the memory mapping named \"mp-hud\" (OpenFileMapping) or maps the file {0}, which stays in memory.": "Сырые кадры BGRA, без кодирования и сети: задержка около одного кадра. Программа на этом компьютере открывает отображение памяти с именем \"mp-hud\" (OpenFileMapping) или отображает файл {0}, который остаётся в памяти.",
     "Don't ask again, just write": "Больше не спрашивать, просто записывать",
     "Confirm parameter changes before writing": "Подтверждать изменения параметров перед записью",
-    "The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don't ask again in that question.": "Полный список и дерево параметров показывают изменения и спрашивают перед записью параметров. Отключается отметкой «Больше не спрашивать» в этом запросе."
+    "The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don't ask again in that question.": "Полный список и дерево параметров показывают изменения и спрашивают перед записью параметров. Отключается отметкой «Больше не спрашивать» в этом запросе.",
+    "Full screen": "Полноэкранный режим",
+    "Hides the status and navigation bars; swipe in from the edge to show them.": "Скрывает строку состояния и панель навигации; чтобы показать их, проведите от края экрана."
   },
   "strings": {
     "'Plus'": "«Плюс»",
