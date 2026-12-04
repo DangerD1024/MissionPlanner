@@ -142,6 +142,9 @@ public sealed partial class MobileShellView : UserControl
         _shell = Vm;
         if (_shell != null)
             _shell.PropertyChanged += OnShellChanged;
+        _insets = _top?.InsetsManager;
+        if (_insets != null)
+            _insets.SafeAreaChanged += OnSafeAreaChanged;
         ApplyFullScreen();
     }
 
@@ -154,6 +157,45 @@ public sealed partial class MobileShellView : UserControl
         if (_shell != null)
             _shell.PropertyChanged -= OnShellChanged;
         _shell = null;
+        if (_insets != null)
+            _insets.SafeAreaChanged -= OnSafeAreaChanged;
+        _insets = null;
+    }
+
+    private Avalonia.Controls.Platform.IInsetsManager? _insets;
+
+    /// <summary>
+    /// Set by a platform head whose hidden system bars still count in the safe area (Android before 11: the
+    /// bars are gone but their size is still reported, so the app stayed as small as with them). It returns the
+    /// part of the screen to keep clear in full screen, in device pixels (the camera cutout), or null where
+    /// Avalonia's own safe area is right.
+    /// </summary>
+    public static Func<(int Left, int Top, int Right, int Bottom)?>? FullScreenInsets { get; set; }
+
+    private void OnSafeAreaChanged(object? sender, Avalonia.Controls.Platform.SafeAreaChangedArgs e) => ApplySafeArea();
+
+    /// <summary>The shell's padding: Avalonia's safe area, or in full screen the platform's own (see <see cref="FullScreenInsets"/>).</summary>
+    private void ApplySafeArea()
+    {
+        if (_top == null)
+            return;
+        var own = _shell is { CanFullScreen: true, IsFullScreen: true } ? FullScreenInsets?.Invoke() : null;
+        if (own is not { } px)
+        {
+            if (!TopLevel.GetAutoSafeAreaPadding(this))
+            {
+                Padding = default;
+                TopLevel.SetAutoSafeAreaPadding(this, true);
+            }
+
+            return;
+        }
+
+        TopLevel.SetAutoSafeAreaPadding(this, false);
+        var scale = _top.RenderScaling;
+        var padding = new Thickness(px.Left / scale, px.Top / scale, px.Right / scale, px.Bottom / scale);
+        if (Padding != padding)
+            Padding = padding;
     }
 
     private MobileShellViewModel? _shell;
@@ -179,6 +221,7 @@ public sealed partial class MobileShellView : UserControl
         insets.SystemBarColor ??= Avalonia.Media.Color.Parse("#0B0E13");
         insets.DisplayEdgeToEdgePreference = on;
         insets.IsSystemBarVisible = !on;
+        ApplySafeArea();
     }
 
     /// <summary>Android's back: closes a sheet, then the mode picker, then returns to Fly.</summary>

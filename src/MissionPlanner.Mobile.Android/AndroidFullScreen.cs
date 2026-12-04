@@ -64,4 +64,37 @@ internal static class AndroidFullScreen
         view.SystemUiVisibility = (StatusBarVisibility)(int)flags;
 #pragma warning restore CA1422, CS0618
     }
+
+    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(AndroidFullScreen));
+    private static string? _logged;
+
+    /// <summary>
+    /// Before Android 11 the hidden bars still report their size (the layout is "stable"), and Avalonia would
+    /// keep the app clear of bars that are not there. In full screen only the camera cutout is kept clear
+    /// (device pixels); null on Android 11+, where Avalonia's safe area is right.
+    /// </summary>
+    public static (int Left, int Top, int Right, int Bottom)? Insets(Window? window)
+    {
+        if (window == null || OperatingSystem.IsAndroidVersionAtLeast(30))
+            return null;
+        var result = (Left: 0, Top: 0, Right: 0, Bottom: 0);
+        var root = window.DecorView.RootWindowInsets;
+        if (OperatingSystem.IsAndroidVersionAtLeast(28) && root?.DisplayCutout is { } cutout)
+            result = (cutout.SafeInsetLeft, cutout.SafeInsetTop, cutout.SafeInsetRight, cutout.SafeInsetBottom);
+
+        // once per change, for a log sent from a device where it still looks wrong
+        var line = $"full screen: window {window.DecorView.Width}x{window.DecorView.Height}, " +
+#pragma warning disable CA1422, CS0618
+                   $"system insets {root?.SystemWindowInsetLeft},{root?.SystemWindowInsetTop},{root?.SystemWindowInsetRight},{root?.SystemWindowInsetBottom}, " +
+                   $"flags 0x{(int)window.DecorView.SystemUiVisibility:X}, " +
+#pragma warning restore CA1422, CS0618
+                   $"kept clear {result.Left},{result.Top},{result.Right},{result.Bottom}";
+        if (line != _logged)
+        {
+            _logged = line;
+            Log.Info(line);
+        }
+
+        return result;
+    }
 }

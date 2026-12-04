@@ -35,6 +35,7 @@ internal static class AndroidPlatform
         global::MissionPlanner.App.Core.Services.PlatformShare.File = file => Share(app, file);
         // sticky immersive and the cutout: MainActivity / AndroidFullScreen
         global::MissionPlanner.App.Core.ViewModels.Mobile.MobileShellViewModel.FullScreenSupported = true;
+        global::MissionPlanner.Mobile.Views.MobileShellView.FullScreenInsets = () => AndroidFullScreen.Insets(MainActivity.Current?.Window);
         AppLog.Start(Path.Combine(root, "logs"),
             $"Mission Planner {AppVersion.Display} (build {version}), Android {Build.VERSION.Release} (API {(int)Build.VERSION.SdkInt}), {Build.Manufacturer} {Build.Model}");
 
