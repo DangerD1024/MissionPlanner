@@ -46,16 +46,23 @@ public sealed class FlightReplayScene : IDisposable
     // picking: what the last frame drew and how
     private (Vector3[] Points, double[] Times, Matrix4x4 Vp, int W, int H)? _pick;
 
-    public FlightReplayScene(TerrainSource terrain, Func<GMapProvider?> imagery, BuildingLayer? buildings = null)
+    public FlightReplayScene(TerrainSource terrain, Func<GMapProvider?> imagery, BuildingLayer? buildings = null, ThreeDDataConfig? cesium = null)
     {
         Terrain = terrain;
         Imagery = imagery;
         Buildings = buildings;
+        Cesium = cesium is { UsesCesium: true } ? cesium : null;
     }
+
+    /// <summary>Cesium data to draw (the 3D data choice is Cesium with a token), or null.</summary>
+    public ThreeDDataConfig? Cesium { get; }
+
+    /// <summary>Folder of the short-lived tile cache shared with the live view.</summary>
+    public string? TileCacheDirectory { get; init; }
 
     /// <summary>
     /// A scene with the app's 3D settings: the map's imagery provider, and OpenStreetMap buildings when
-    /// the 3D data selector says so (Cesium is drawn as terrain only here). Shares the live view's
+    /// the 3D data selector says so, or Cesium's data with the user's token. Shares the live view's
     /// terrain tiles in memory.
     /// </summary>
     public static FlightReplayScene FromSettings(AppServices? services)
@@ -78,7 +85,11 @@ public sealed class FlightReplayScene : IDisposable
             };
         }
 
-        return new FlightReplayScene(terrain, () => provider, buildings);
+        var cesium = DataSource == ThreeDDataSource.Cesium ? ThreeDDataConfig.Load(k => Settings.Instance[k]) : null;
+        return new FlightReplayScene(terrain, () => provider, buildings, cesium)
+        {
+            TileCacheDirectory = Path.Combine(data, "3d-tiles-cache"),
+        };
     }
 
     /// <summary>The 3D data selector's choice (3D view settings).</summary>
@@ -226,6 +237,8 @@ public sealed class FlightReplayScene : IDisposable
     // ---- render thread -----------------------------------------------------------------------
 
     private SceneRenderer? _renderer;
+    private GlContext? _gl;
+    private Cesium.CesiumLayer? _cesium;
     private OverlayRenderer? _pathOverlay, _cursorOverlay;
     private SceneRenderer.GpuPatch? _far, _near;
     private Task<TerrainPatch>? _farBuild, _nearBuild;
@@ -252,7 +265,10 @@ public sealed class FlightReplayScene : IDisposable
         try
         {
             gl = GlContext.Create();
+            _gl = gl;
             _renderer = new SceneRenderer(gl.Gl);
+            if (Cesium != null)
+                _cesium = new Cesium.CesiumLayer(Cesium, Imagery, TileCacheDirectory);
             _pathOverlay = new OverlayRenderer(gl.Gl);
             _cursorOverlay = new OverlayRenderer(gl.Gl);
             Error = null;
@@ -267,7 +283,8 @@ public sealed class FlightReplayScene : IDisposable
                     changed |= PollBuildings();
                 }
 
-                if (changed)
+                // Cesium tiles arrive over time: keep drawing while they stream
+                if (changed || _cesium?.Busy == true)
                     Volatile.Write(ref _framesToRender, 2);
 
                 int w, h;
@@ -307,6 +324,8 @@ public sealed class FlightReplayScene : IDisposable
                 foreach (var g in _gpuBuildings.Values)
                     _renderer?.Free(g);
                 _gpuBuildings.Clear();
+                _cesium?.Dispose();
+                _cesium = null;
                 _pathOverlay?.Dispose();
                 _cursorOverlay?.Dispose();
                 _renderer?.Dispose();
@@ -556,7 +575,7 @@ public sealed class FlightReplayScene : IDisposable
         var patches = new List<(SceneRenderer.GpuPatch, Vector3)>();
         foreach (var g in new[] { _far, _near })
         {
-            if (g != null && t != null)
+            if (g != null && t != null && _cesium?.ReplacesTerrain != true)
             {
                 var (e, n) = t.Frame.ToLocal(g.Patch.Frame.Lat, g.Patch.Frame.Lng);
                 patches.Add((g, new Vector3((float)e, 0, (float)-n)));
@@ -564,11 +583,16 @@ public sealed class FlightReplayScene : IDisposable
         }
 
         target.Bind();
-        var drawn = renderer.Draw(setup, patches, w, h, BuildingDraw(t, camera));
+        Action<SceneRenderer.FrameSetup>? tiles = _cesium != null && t != null
+            ? s => _cesium.Draw(_gl!.Gl, renderer, s, new Cesium.SceneFrame(t.Frame.Lat, t.Frame.Lng, Geoid(t.Frame.Lat, t.Frame.Lng)), w, h)
+            : null;
+        var drawn = renderer.Draw(setup, patches, w, h, BuildingDraw(t, camera), tiles);
         var vp = view * projection;
         _pathOverlay!.Draw(vp, w, h);
         _cursorOverlay.Draw(vp, w, h);
-        Attribution = drawn > 0 ? Buildings?.Source.Attribution : null;
+        Attribution = drawn > 0 ? Buildings?.Source.Attribution : _cesium?.Attribution;
+        if (_cesium?.Status is { } cesiumStatus && Status == null)
+            Status = cesiumStatus;
 
         lock (_gate)
             _pick = (_drawnPoints, _drawnTimes, vp, w, h);
@@ -581,6 +605,16 @@ public sealed class FlightReplayScene : IDisposable
     }
 
     /// <summary>Hands the camera's target to the building layer; uploads and frees its meshes. True when they changed.</summary>
+    private (double Lat, double Lng, double N) _geoid = (double.NaN, double.NaN, 0);
+
+    /// <summary>Geoid height at the flight (the tiles are on the ellipsoid, the scene on mean sea level).</summary>
+    private double Geoid(double lat, double lng)
+    {
+        if (_geoid.Lat != lat || _geoid.Lng != lng)
+            _geoid = (lat, lng, GeoidHeightsDotNet.GeoidHeights.undulation(lat, lng));
+        return _geoid.N;
+    }
+
     private bool PollBuildings()
     {
         var layer = Buildings;

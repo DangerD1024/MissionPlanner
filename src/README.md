@@ -125,6 +125,16 @@ usual folders on Windows/macOS) — map tile cache, parameter documentation, log
 Settings are kept separately in `config.next.xml` so the two apps never overwrite each other. Neural voices
 are downloaded to `voices/` in the data folder (per user).
 
+3D view data (HUD › 3D view › 3D view settings… › 3D data): **Terrain only** (AWS Terrarium heights with the map's
+imagery, the default), **Terrain + OpenStreetMap buildings**, or **Cesium (everything)** with the user's own Cesium ion
+access token (`next_3d_cesium_token` in `config.next.xml`, sent only to `api.cesium.com` as a header, masked in logs;
+none is bundled): Google Photorealistic 3D Tiles (ion asset 2275207), or Cesium World Terrain (asset 1, quantized-mesh)
+with ion's Bing imagery (asset 2) and Cesium OSM Buildings (asset 96188). `App.Core/Synthetic/Cesium/` holds the ion
+endpoint flow, the 3D Tiles reader (tileset.json, b3dm/glb/cmpt, Draco through the managed `Openize.Drako`, MIT), the
+quantized-mesh decoder, screen-space-error tile selection and the GL pass. Tiles are cached in `3d-tiles-cache/` in the
+data folder only as long as the servers' Cache-Control allows. Without a working token, over quota or offline, the view
+shows terrain only and says why. `MP_CESIUM_TOKEN=... dotnet test src/MissionPlanner.App.Tests --filter TestCategory=Network`
+runs the tests against the real service.
 ## Notes for contributors
 
 - Pages are found by name: `ViewModels.<Area>.<Name>ViewModel` is shown by `Views.<Area>.<Name>View`.

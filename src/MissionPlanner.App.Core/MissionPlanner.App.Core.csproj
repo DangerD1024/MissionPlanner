@@ -36,6 +36,9 @@
     <PackageReference Include="Silk.NET.OpenGL" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Windowing" Version="2.23.0" />
     <PackageReference Include="StbImageSharp" Version="2.30.15" />
+    <!-- 3D view, Cesium ion data: Draco mesh decompression (Google Photorealistic 3D Tiles), a managed port
+         of Google's Draco (MIT), so it runs on every platform the app does without native libraries -->
+    <PackageReference Include="Openize.Drako" Version="26.2.0" />
     <PackageReference Include="SSH.NET" Version="2026.0.0" />
     <!-- heights above the ellipsoid for NMEA and Cursor on Target, as Mission Planner -->
     <PackageReference Include="GeoidHeightsDotNet" Version="1.0.1" />

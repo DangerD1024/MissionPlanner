@@ -37,6 +37,7 @@ public sealed partial class HudVideoViewModel : ObservableObject, IDisposable
         Synthetic.SyntheticScene.For(services).DrawDistance = DrawDistanceKm * 1000;
         Synthetic.SyntheticScene.For(services).HighresDistance = HighresKm * 1000;
         ApplyBuildings();
+        InitThreeDData();
         InitServoTilt();
     }
 

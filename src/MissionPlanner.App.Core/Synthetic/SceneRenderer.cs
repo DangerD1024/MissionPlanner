@@ -296,8 +296,9 @@ internal sealed unsafe class SceneRenderer : IDisposable
     /// Draws into the bound framebuffer. Patch offsets place each patch relative to the vehicle.
     /// Returns the number of building triangles drawn.
     /// </summary>
+    /// <param name="afterTerrain">Draws more of the world (streamed Cesium 3D tiles) after the terrain, before the vehicle.</param>
     public int Draw(in FrameSetup f, IEnumerable<(GpuPatch Patch, Vector3 Offset)> patches, int width, int height,
-        in BuildingDraw buildings = default)
+        in BuildingDraw buildings = default, Action<FrameSetup>? afterTerrain = null)
     {
         _gl.Viewport(0, 0, (uint)width, (uint)height);
         _gl.Disable(EnableCap.CullFace);
@@ -347,6 +348,7 @@ internal sealed unsafe class SceneRenderer : IDisposable
         _gl.StencilMask(0xff);
 
         var buildingTriangles = buildings.Tiles is { Count: > 0 } ? DrawBuildings(f, vp, buildings) : 0;
+        afterTerrain?.Invoke(f);
 
         // the vehicle (chase view)
         if (f.Model is { } shape)

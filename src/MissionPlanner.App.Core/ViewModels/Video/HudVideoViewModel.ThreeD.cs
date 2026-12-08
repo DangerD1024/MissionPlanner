@@ -21,7 +21,7 @@ public sealed partial class HudVideoViewModel
     public const string TiltServoFromKey = "next_3d_tilt_servo_from";
     public const string TiltServoToKey = "next_3d_tilt_servo_to";
     public const string TiltServoReverseKey = "next_3d_tilt_servo_reverse";
-    public const string DataSourceKey = "next_3d_data_source";
+    public const string DataSourceKey = ThreeDDataConfig.SourceKey;
     public const string BuildingsKmKey = "next_3d_buildings_km";
     public const string OverpassKey = "next_3d_overpass_url";
 
@@ -325,6 +325,7 @@ public sealed partial class HudVideoViewModel
             _store.Set(DataSourceKey, value.ToString());
             _store.Save();
             ApplyBuildings();
+            ApplyThreeDData();
             OnPropertyChanged();
             OnPropertyChanged(nameof(ShowBuildings));
         }

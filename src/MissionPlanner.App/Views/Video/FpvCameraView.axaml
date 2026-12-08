@@ -102,20 +102,53 @@
             </ComboBox.ItemTemplate>
           </ComboBox>
         </Grid>
-        <Grid ColumnDefinitions="180,*,56" IsEnabled="{Binding ShowBuildings}">
-          <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Building distance'}" />
-          <Slider Grid.Column="1" Minimum="0.3" Maximum="5" Value="{Binding BuildingsKm}" TickFrequency="0.1" IsSnapToTickEnabled="True" />
-          <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding BuildingsText}" />
-        </Grid>
-        <Grid ColumnDefinitions="180,*" IsEnabled="{Binding ShowBuildings}">
-          <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Overpass server'}" />
-          <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" IsEditable="True"
-                    ItemsSource="{Binding OverpassMirrors}" Text="{Binding OverpassEndpoint}"
-                    ToolTip.Tip="{l:Tr 'The Overpass API server buildings are fetched from (pick a mirror or type another URL)'}" />
-        </Grid>
-        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
-                   IsVisible="{Binding ShowBuildings}"
-                   Text="{l:Tr 'Buildings show no further than the hi-res preload radius. They are downloaded once per area and kept for 30 days. Building data © OpenStreetMap contributors (ODbL).'}" />
+        <!-- the options of the chosen 3D data: OpenStreetMap buildings, or Cesium with the user's own token -->
+        <StackPanel Spacing="6" IsVisible="{Binding ShowBuildings}">
+          <Grid ColumnDefinitions="180,*,56">
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Building distance'}" />
+            <Slider Grid.Column="1" Minimum="0.3" Maximum="5" Value="{Binding BuildingsKm}" TickFrequency="0.1" IsSnapToTickEnabled="True" />
+            <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding BuildingsText}" />
+          </Grid>
+          <Grid ColumnDefinitions="180,*">
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Overpass server'}" />
+            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" IsEditable="True"
+                      ItemsSource="{Binding OverpassMirrors}" Text="{Binding OverpassEndpoint}"
+                      ToolTip.Tip="{l:Tr 'The Overpass API server buildings are fetched from (pick a mirror or type another URL)'}" />
+          </Grid>
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                     Text="{l:Tr 'Buildings show no further than the hi-res preload radius. They are downloaded once per area and kept for 30 days. Building data © OpenStreetMap contributors (ODbL).'}" />
+        </StackPanel>
+        <StackPanel Spacing="6" IsVisible="{Binding IsCesium}">
+          <Grid ColumnDefinitions="180,*,Auto">
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Cesium ion token'}" />
+            <TextBox Grid.Column="1" Text="{Binding CesiumToken}" PasswordChar="•" RevealPassword="False"
+                     Watermark="{l:Tr 'Paste your own access token'}" />
+            <Button Grid.Column="2" Margin="8,0,0,0" Content="{l:Tr 'Test'}" Command="{Binding TestTokenCommand}"
+                    IsEnabled="{Binding !TestingToken}"
+                    ToolTip.Tip="{l:Tr 'Checks the token with Cesium ion and uses it when ion accepts it'}" />
+          </Grid>
+          <TextBlock FontSize="12" TextWrapping="Wrap" Margin="180,0,0,0" Text="{Binding TokenTestText}"
+                     IsVisible="{Binding TokenTestText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <StackPanel Orientation="Horizontal" Spacing="16" Margin="180,4,0,0">
+            <RadioButton GroupName="cesiumBuildings" IsChecked="{Binding CesiumPhotorealistic}" Content="{l:Tr 'Google Photorealistic 3D Tiles'}" />
+            <RadioButton GroupName="cesiumBuildings" IsChecked="{Binding CesiumOsm}" Content="{l:Tr 'Cesium World Terrain + OSM Buildings'}" />
+          </StackPanel>
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                     Text="{l:Tr 'How to get a token: create a free Cesium ion account (the Community plan is free for non-commercial use; commercial use needs a paid plan), open Access Tokens and create a token with the assets:read scope. In the Asset Depot, add Google Photorealistic 3D Tiles and Cesium OSM Buildings to My Assets (Cesium World Terrain is there already). The token stays in this computer’s settings and is sent only to Cesium ion.'}" />
+          <WrapPanel ItemSpacing="8" LineSpacing="6">
+            <Button Content="{l:Tr 'Sign up (free)'}" Command="{Binding OpenLinkCommand}" CommandParameter="{x:Static vm:FpvCameraViewModel.IonSignUpUrl}"
+                    ToolTip.Tip="{x:Static vm:FpvCameraViewModel.IonSignUpUrl}" />
+            <Button Content="{l:Tr 'Access tokens'}" Command="{Binding OpenLinkCommand}" CommandParameter="{x:Static vm:FpvCameraViewModel.IonTokensUrl}"
+                    ToolTip.Tip="{x:Static vm:FpvCameraViewModel.IonTokensUrl}" />
+            <Button Content="{l:Tr 'Asset Depot'}" Command="{Binding OpenLinkCommand}" CommandParameter="{x:Static vm:FpvCameraViewModel.IonAssetDepotUrl}"
+                    ToolTip.Tip="{x:Static vm:FpvCameraViewModel.IonAssetDepotUrl}" />
+            <Button Content="{l:Tr 'Plans and limits'}" Command="{Binding OpenLinkCommand}" CommandParameter="{x:Static vm:FpvCameraViewModel.IonPricingUrl}"
+                    ToolTip.Tip="{x:Static vm:FpvCameraViewModel.IonPricingUrl}" />
+          </WrapPanel>
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{l:TrBind {Binding CesiumAttributionText}}" />
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                     Text="{l:Tr 'Without a working token, or when the quota is used up or there is no connection, the view shows terrain only and says why.'}" />
+        </StackPanel>
 
         <!-- time of day, sun, sky, clouds and weather -->
         <StackPanel Spacing="6" Margin="0,20,0,0" DataContext="{Binding Atmosphere}" x:DataType="vm:AtmosphereSettingsViewModel">

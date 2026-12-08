@@ -128,7 +128,7 @@ public sealed class SyntheticView : IFrameSource, IDisposable
 /// in C#. Rendered with OpenGL 3.3 off screen on its own thread, so it serves the HUD (first person),
 /// the map's 3D panel (chase) and the stream alike, whichever window they are in.
 /// </summary>
-public sealed class SyntheticScene
+public sealed partial class SyntheticScene
 {
     private static readonly ILog Log = LogManager.GetLogger(typeof(SyntheticScene));
     private static readonly ConditionalWeakTable<AppServices, SyntheticScene> Instances = new();
@@ -353,6 +353,7 @@ public sealed class SyntheticScene
                     }
                 }
 
+                DisposeCesium();
                 renderer?.Free(_far);
                 renderer?.Free(_near);
                 _far = _near = null;
@@ -404,9 +405,10 @@ public sealed class SyntheticScene
         var environment = Atmosphere.Evaluate(p.Lat, p.Lng, p.GroundGuessMsl, now);
 
         var patches = new List<(SceneRenderer.GpuPatch, Vector3)>();
+        var cesium = UpdateCesium(p);
         foreach (var g in new[] { _far, _near })
         {
-            if (g == null)
+            if (g == null || cesium?.ReplacesTerrain == true)
                 continue;
             var (e, n) = new LocalFrame(p.Lat, p.Lng).ToLocal(g.Patch.Frame.Lat, g.Patch.Frame.Lng);
             patches.Add((g, new Vector3((float)e, 0, (float)-n)));
@@ -466,8 +468,9 @@ public sealed class SyntheticScene
             }
 
             view.Target.Bind();
-            var drawn = renderer.Draw(setup, patches, w, h, buildings);
-            var credit = drawn > 0 ? Buildings?.Source.Attribution : null;
+            var drawn = renderer.Draw(setup, patches, w, h, buildings, cesium == null ? null : s => DrawCesium(gl, renderer, s, p, w, h));
+            // the credits the data on screen requires: OpenStreetMap buildings, or Cesium / Google
+            var credit = drawn > 0 ? Buildings?.Source.Attribution : cesium?.Attribution;
             if (view.Target.Read())
                 view.Publish(view.Target.Pixels, w, h, (p.Roll, p.Pitch, p.Yaw), tilt, credit);
             else

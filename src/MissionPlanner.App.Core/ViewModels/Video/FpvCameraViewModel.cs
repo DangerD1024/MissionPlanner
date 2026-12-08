@@ -35,7 +35,7 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
 
     /// <summary>What the 3D view draws.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowBuildings), nameof(SelectedDataSource))]
+    [NotifyPropertyChangedFor(nameof(ShowBuildings), nameof(SelectedDataSource), nameof(IsCesium))]
     private Synthetic.ThreeDDataSource _dataSource;
 
     /// <summary>The selector's item for <see cref="DataSource"/>.</summary>
@@ -94,6 +94,7 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
         _buildingsKm = _originalBuildingsKm = owner.BuildingsKm;
         _overpassEndpoint = _originalOverpass = owner.OverpassEndpoint;
         Atmosphere = new AtmosphereSettingsViewModel(Synthetic.SyntheticScene.For(owner.Services).Atmosphere, owner.Store);
+        InitThreeDData();
     }
 
     /// <summary>Time of day, sky, clouds and weather (applied live).</summary>
@@ -287,7 +288,11 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
     }
 
     [RelayCommand]
-    private void Close() => CloseRequested?.Invoke(this, true);
+    private void Close()
+    {
+        ApplyThreeDDataOnClose();
+        CloseRequested?.Invoke(this, true);
+    }
 
     [RelayCommand]
     private void Cancel()
@@ -306,6 +311,7 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
         _owner.BuildingsKm = _originalBuildingsKm;
         _owner.OverpassEndpoint = _originalOverpass;
         Atmosphere.Revert();
+        RestoreThreeDData();
         CloseRequested?.Invoke(this, false);
     }
 }
