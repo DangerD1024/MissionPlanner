@@ -93,7 +93,11 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
         _dataSource = _originalDataSource = owner.DataSource;
         _buildingsKm = _originalBuildingsKm = owner.BuildingsKm;
         _overpassEndpoint = _originalOverpass = owner.OverpassEndpoint;
+        Atmosphere = new AtmosphereSettingsViewModel(Synthetic.SyntheticScene.For(owner.Services).Atmosphere, owner.Store);
     }
+
+    /// <summary>Time of day, sky, clouds and weather (applied live).</summary>
+    public AtmosphereSettingsViewModel Atmosphere { get; }
 
     /// <summary>Servo outputs the tilt can follow (1–16).</summary>
     public IReadOnlyList<int> ServoNumbers { get; } = Enumerable.Range(1, HudVideoViewModel.MaxTiltServo).ToArray();
@@ -171,7 +175,11 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
 
     partial void OnServoReverseChanged(bool value) => Apply();
 
-    public override void Tick() => UpdateServoNow();
+    public override void Tick()
+    {
+        UpdateServoNow();
+        Atmosphere.Tick();
+    }
 
     private void UpdateServoNow()
     {
@@ -275,6 +283,7 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
         DataSource = Synthetic.ThreeDDataSource.TerrainOnly;
         BuildingsKm = Synthetic.Buildings.BuildingLayer.DefaultDistance / 1000;
         OverpassEndpoint = Synthetic.Buildings.OverpassBuildingSource.DefaultEndpoint;
+        Atmosphere.Reset();
     }
 
     [RelayCommand]
@@ -296,6 +305,7 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
         _owner.DataSource = _originalDataSource;
         _owner.BuildingsKm = _originalBuildingsKm;
         _owner.OverpassEndpoint = _originalOverpass;
+        Atmosphere.Revert();
         CloseRequested?.Invoke(this, false);
     }
 }
