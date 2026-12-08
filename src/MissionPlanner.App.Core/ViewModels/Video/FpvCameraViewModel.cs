@@ -1,3 +1,4 @@
+using MissionPlanner.App.Core.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MissionPlanner.App.Core.Services;
@@ -28,9 +29,9 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
     /// <summary>The 3D data selector's choices.</summary>
     public IReadOnlyList<DataSourceChoice> DataSources { get; } =
     [
-        new(Synthetic.ThreeDDataSource.TerrainOnly, "Terrain only"),
-        new(Synthetic.ThreeDDataSource.OsmBuildings, "Terrain + OpenStreetMap buildings"),
-        new(Synthetic.ThreeDDataSource.Cesium, "Cesium (everything)"),
+        new(Synthetic.ThreeDDataSource.TerrainOnly, L.Tr("Terrain only")),
+        new(Synthetic.ThreeDDataSource.OsmBuildings, L.Tr("Terrain + OpenStreetMap buildings")),
+        new(Synthetic.ThreeDDataSource.Cesium, L.Tr("Cesium (everything)")),
     ];
 
     /// <summary>What the 3D view draws.</summary>

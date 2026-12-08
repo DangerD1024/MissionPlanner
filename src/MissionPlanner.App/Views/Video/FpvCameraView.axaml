@@ -17,7 +17,7 @@
       <StackPanel Spacing="6">
         <CheckBox IsChecked="{Binding CustomFov}" Content="{l:Tr 'Own field of view (off: match the HUD pitch ladder)'}" />
         <Grid ColumnDefinitions="180,*,56" IsEnabled="{Binding CustomFov}">
-          <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Field of view (horizontal)'}" />
+          <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Field of view (horizontal)'}" />
           <Slider Grid.Column="1" Minimum="30" Maximum="160" Value="{Binding Fov}" TickFrequency="1" IsSnapToTickEnabled="True" />
           <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding FovText}" />
         </Grid>
@@ -30,7 +30,7 @@
         <StackPanel Spacing="6" IsVisible="{Binding ServoTilt}">
           <!-- one row each, labels in the dialog's 180 px column like the sliders -->
           <Grid ColumnDefinitions="180,140,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
-            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Servo output'}" />
+            <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Servo output'}" />
             <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ServoNumbers}" SelectedItem="{Binding SelectedServo}">
               <ComboBox.ItemTemplate>
                 <DataTemplate>
@@ -71,21 +71,21 @@
           <TextBlock FontSize="12" TextWrapping="Wrap" Text="{Binding ServoNowText}" />
         </StackPanel>
         <Grid ColumnDefinitions="180,*,56" IsVisible="{Binding ManualTilt}">
-          <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Camera tilt (up)'}" />
+          <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Camera tilt (up)'}" />
           <Slider Grid.Column="1" Minimum="-30" Maximum="70" Value="{Binding Tilt}" TickFrequency="1" IsSnapToTickEnabled="True" />
           <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding TiltText}" />
         </Grid>
         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
                    Text="{l:Tr 'FPV quads usually fly with the camera tilted up 20–40° and a 110–150° lens.'}" />
         <Grid ColumnDefinitions="180,*,56" Margin="0,16,0,0">
-          <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Drawing distance'}" />
+          <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Drawing distance'}" />
           <Slider Grid.Column="1" Minimum="2" Maximum="32" Value="{Binding DrawDistanceKm}" TickFrequency="1" IsSnapToTickEnabled="True" />
           <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding DrawDistanceText}" />
         </Grid>
         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
                    Text="{l:Tr 'Drawing distance applies to the HUD, 3D map and stream.'}" />
         <Grid ColumnDefinitions="180,*,56" Margin="0,16,0,0">
-          <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Hi-res preload'}" />
+          <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Hi-res preload'}" />
           <Slider Grid.Column="1" Minimum="0.5" Maximum="8" Value="{Binding HighresKm}" TickFrequency="0.5" IsSnapToTickEnabled="True" />
           <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding HighresText}" />
         </Grid>
@@ -93,7 +93,7 @@
                    Text="{l:Tr 'Radius around the aircraft preloaded with hi-res map tiles.'}" />
 
         <Grid ColumnDefinitions="180,*" Margin="0,16,0,0">
-          <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr '3D data'}" />
+          <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr '3D data'}" />
           <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding DataSources}" SelectedItem="{Binding SelectedDataSource}">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="vm:DataSourceChoice">
@@ -105,12 +105,12 @@
         <!-- the options of the chosen 3D data: OpenStreetMap buildings, or Cesium with the user's own token -->
         <StackPanel Spacing="6" IsVisible="{Binding ShowBuildings}">
           <Grid ColumnDefinitions="180,*,56">
-            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Building distance'}" />
+            <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Building distance'}" />
             <Slider Grid.Column="1" Minimum="0.3" Maximum="5" Value="{Binding BuildingsKm}" TickFrequency="0.1" IsSnapToTickEnabled="True" />
             <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding BuildingsText}" />
           </Grid>
           <Grid ColumnDefinitions="180,*">
-            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Overpass server'}" />
+            <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Overpass server'}" />
             <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" IsEditable="True"
                       ItemsSource="{Binding OverpassMirrors}" Text="{Binding OverpassEndpoint}"
                       ToolTip.Tip="{l:Tr 'The Overpass API server buildings are fetched from (pick a mirror or type another URL)'}" />
@@ -120,18 +120,31 @@
         </StackPanel>
         <StackPanel Spacing="6" IsVisible="{Binding IsCesium}">
           <Grid ColumnDefinitions="180,*,Auto">
-            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Cesium ion token'}" />
+            <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Cesium ion token'}" />
             <TextBox Grid.Column="1" Text="{Binding CesiumToken}" PasswordChar="•" RevealPassword="False"
                      Watermark="{l:Tr 'Paste your own access token'}" />
             <Button Grid.Column="2" Margin="8,0,0,0" Content="{l:Tr 'Test'}" Command="{Binding TestTokenCommand}"
                     IsEnabled="{Binding !TestingToken}"
                     ToolTip.Tip="{l:Tr 'Checks the token with Cesium ion and uses it when ion accepts it'}" />
           </Grid>
+          <!-- where to get a token, right under the box -->
+          <Button Classes="link" Margin="180,2,0,0" Padding="0" Background="Transparent" BorderThickness="0" Cursor="Hand"
+                  Command="{Binding OpenLinkCommand}" CommandParameter="{x:Static vm:FpvCameraViewModel.IonTokensUrl}"
+                  ToolTip.Tip="{l:Tr 'Opens Cesium ion in the browser, where you create a token (free account)'}">
+            <TextBlock FontSize="12" Foreground="{DynamicResource Accent}" TextDecorations="Underline">
+              <Run Text="{l:Tr 'Get a token'}" /><Run Text=": https://ion.cesium.com/tokens" />
+            </TextBlock>
+          </Button>
           <TextBlock FontSize="12" TextWrapping="Wrap" Margin="180,0,0,0" Text="{Binding TokenTestText}"
                      IsVisible="{Binding TokenTestText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <StackPanel Orientation="Horizontal" Spacing="16" Margin="180,4,0,0">
-            <RadioButton GroupName="cesiumBuildings" IsChecked="{Binding CesiumPhotorealistic}" Content="{l:Tr 'Google Photorealistic 3D Tiles'}" />
-            <RadioButton GroupName="cesiumBuildings" IsChecked="{Binding CesiumOsm}" Content="{l:Tr 'Cesium World Terrain + OSM Buildings'}" />
+          <!-- one per line: the labels are long, more so translated -->
+          <StackPanel Spacing="2" Margin="180,4,0,0">
+            <RadioButton GroupName="cesiumBuildings" IsChecked="{Binding CesiumPhotorealistic}">
+              <TextBlock TextWrapping="Wrap" Text="{l:Tr 'Google Photorealistic 3D Tiles'}" />
+            </RadioButton>
+            <RadioButton GroupName="cesiumBuildings" IsChecked="{Binding CesiumOsm}">
+              <TextBlock TextWrapping="Wrap" Text="{l:Tr 'Cesium World Terrain + OSM Buildings'}" />
+            </RadioButton>
           </StackPanel>
           <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
                      Text="{l:Tr 'How to get a token: create a free Cesium ion account (the Community plan is free for non-commercial use; commercial use needs a paid plan), open Access Tokens and create a token with the assets:read scope. In the Asset Depot, add Google Photorealistic 3D Tiles and Cesium OSM Buildings to My Assets (Cesium World Terrain is there already). The token stays in this computer’s settings and is sent only to Cesium ion.'}" />
@@ -157,12 +170,12 @@
                     Content="{l:Tr 'Use the real time (vehicle GPS, the log being played, else this computer)'}" />
           <StackPanel Spacing="6" IsVisible="{Binding ManualTime}">
             <Grid ColumnDefinitions="180,*,Auto">
-              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Date'}" />
+              <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Date'}" />
               <DatePicker Grid.Column="1" SelectedDate="{Binding ManualDate}" />
               <Button Grid.Column="2" Margin="8,0,0,0" Content="{l:Tr 'Now'}" Command="{Binding UseNowCommand}" />
             </Grid>
             <Grid ColumnDefinitions="180,*,90">
-              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Time of day'}" />
+              <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Time of day'}" />
               <Slider Grid.Column="1" Minimum="0" Maximum="1435" Value="{Binding TimeOfDay}" TickFrequency="5" IsSnapToTickEnabled="True" />
               <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding TimeOfDayText}" />
             </Grid>
@@ -171,42 +184,42 @@
                     Content="{l:Tr 'Night lighting (darker ground at night, never too dark to see)'}" />
           <CheckBox IsChecked="{Binding Stars}" Content="{l:Tr 'Stars at night'}" />
           <Grid ColumnDefinitions="180,*">
-            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Clouds'}" />
+            <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Clouds'}" />
             <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding CloudQualities}" SelectedItem="{Binding Clouds}" />
           </Grid>
           <Grid ColumnDefinitions="180,*">
-            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Weather'}" />
+            <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Weather'}" />
             <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding WeatherModes}" SelectedItem="{Binding Weather}" />
           </Grid>
           <StackPanel Spacing="6" IsVisible="{Binding IsManualWeather}">
             <Grid ColumnDefinitions="180,*,90">
-              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Cloud cover'}" />
+              <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Cloud cover'}" />
               <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding CloudCover}" TickFrequency="5" IsSnapToTickEnabled="True" />
               <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding CloudCoverText}" />
             </Grid>
             <Grid ColumnDefinitions="180,*,90">
-              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Cloud base (above home)'}" />
+              <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Cloud base (above home)'}" />
               <Slider Grid.Column="1" Minimum="100" Maximum="5000" Value="{Binding CloudBase}" TickFrequency="50" IsSnapToTickEnabled="True" />
               <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding CloudBaseText}" />
             </Grid>
             <Grid ColumnDefinitions="180,*,90">
-              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Visibility'}" />
+              <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Visibility'}" />
               <Slider Grid.Column="1" Minimum="0.5" Maximum="100" Value="{Binding VisibilityKm}" TickFrequency="0.5" IsSnapToTickEnabled="True" />
               <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding VisibilityText}" />
             </Grid>
             <Grid ColumnDefinitions="180,*,90">
-              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Precipitation'}" />
+              <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Precipitation'}" />
               <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Precipitation}" TickFrequency="5" IsSnapToTickEnabled="True" />
               <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding PrecipitationText}" />
             </Grid>
             <CheckBox Margin="180,0,0,0" IsChecked="{Binding Snow}" Content="{l:Tr 'Snow instead of rain'}" />
             <Grid ColumnDefinitions="180,*,90">
-              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Wind speed'}" />
+              <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Wind speed'}" />
               <Slider Grid.Column="1" Minimum="0" Maximum="30" Value="{Binding WindSpeed}" TickFrequency="1" IsSnapToTickEnabled="True" />
               <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding WindText}" />
             </Grid>
             <Grid ColumnDefinitions="180,*,90">
-              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Wind from'}" />
+              <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" Text="{l:Tr 'Wind from'}" />
               <Slider Grid.Column="1" Minimum="0" Maximum="355" Value="{Binding WindFrom}" TickFrequency="5" IsSnapToTickEnabled="True" />
             </Grid>
           </StackPanel>

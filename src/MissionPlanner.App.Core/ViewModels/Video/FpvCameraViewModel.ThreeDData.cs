@@ -1,3 +1,4 @@
+using MissionPlanner.App.Core.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MissionPlanner.App.Core.Synthetic;
@@ -46,8 +47,7 @@ public sealed partial class FpvCameraViewModel
 
     /// <summary>Data credits required while Cesium / Google data is shown (also drawn in the 3D view).</summary>
     public string CesiumAttributionText =>
-        "Credits shown in the 3D view while the data is on screen: Cesium (Cesium World Terrain, Cesium OSM Buildings © OpenStreetMap contributors), " +
-        "Google with the data providers named by the tiles (Photorealistic 3D Tiles), Microsoft Bing (imagery).";
+        L.Tr("Credits shown in the 3D view while the data is on screen: Cesium (Cesium World Terrain, Cesium OSM Buildings © OpenStreetMap contributors), Google with the data providers named by the tiles (Photorealistic 3D Tiles), Microsoft Bing (imagery).");
 
     private void InitThreeDData()
     {
@@ -88,18 +88,18 @@ public sealed partial class FpvCameraViewModel
         if (TestingToken)
             return;
         TestingToken = true;
-        TokenTestText = "Asking Cesium ion…";
+        TokenTestText = L.Tr("Asking Cesium ion…");
         try
         {
             using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var (ok, lines) = await SyntheticScene.TestCesiumTokenAsync(CesiumToken, cancel.Token);
-            TokenTestText = (ok ? "Token accepted by Cesium ion." : "Token not usable.") + Environment.NewLine + string.Join(Environment.NewLine, lines);
+            TokenTestText = (ok ? L.Tr("Token accepted by Cesium ion.") : L.Tr("Token not usable.")) + Environment.NewLine + string.Join(Environment.NewLine, lines);
             if (ok)
                 _owner.SetThreeDData(EditedData);
         }
         catch (OperationCanceledException)
         {
-            TokenTestText = "Cesium ion did not answer in time.";
+            TokenTestText = L.Tr("Cesium ion did not answer in time.");
         }
         finally
         {
@@ -119,7 +119,7 @@ public sealed partial class FpvCameraViewModel
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            TokenTestText = "Could not open the browser: " + url;
+            TokenTestText = L.Tr("Could not open the browser") + ": " + url;
         }
     }
 }

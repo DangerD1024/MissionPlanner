@@ -1,3 +1,4 @@
+using MissionPlanner.App.Core.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MissionPlanner.App.Core.Synthetic;
@@ -40,16 +41,16 @@ public sealed partial class AtmosphereSettingsViewModel : ObservableObject
 
     public IReadOnlyList<AtmosphereChoice<CloudQuality>> CloudQualities { get; } =
     [
-        new(CloudQuality.Off, "Off"),
-        new(CloudQuality.Low, "Low (integrated graphics)"),
-        new(CloudQuality.High, "High"),
+        new(CloudQuality.Off, L.Tr("Off")),
+        new(CloudQuality.Low, L.Tr("Low (integrated graphics)")),
+        new(CloudQuality.High, L.Tr("High")),
     ];
 
     public IReadOnlyList<AtmosphereChoice<WeatherMode>> WeatherModes { get; } =
     [
-        new(WeatherMode.Off, "Off (clear sky)"),
-        new(WeatherMode.Manual, "Manual"),
-        new(WeatherMode.Live, "Live (Open-Meteo)"),
+        new(WeatherMode.Off, L.Tr("Off (clear sky)")),
+        new(WeatherMode.Manual, L.Tr("Manual")),
+        new(WeatherMode.Live, L.Tr("Live (Open-Meteo)")),
     ];
 
     [ObservableProperty]
@@ -133,7 +134,7 @@ public sealed partial class AtmosphereSettingsViewModel : ObservableObject
     public void Tick()
     {
         var text = _atmosphere.Readout();
-        NowText = text.Length == 0 ? "Open a 3D view to see its time and weather here." : "Now: " + text;
+        NowText = text.Length == 0 ? L.Tr("Open a 3D view to see its time and weather here.") : L.Tr("Now") + ": " + text;
     }
 
     /// <summary>The settings the controls describe.</summary>

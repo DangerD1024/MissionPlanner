@@ -141,7 +141,10 @@ internal sealed unsafe class AtmosphereRenderer : IDisposable
         uniform vec3 u_vel;      // fall + wind, m/s (scene frame)
         uniform float u_streak;  // seconds of travel one streak shows
         uniform int u_snow;
+        uniform float u_viewH;   // viewport height, pixels
         out float v_alpha;
+        out float v_dist;
+        out float v_soft;
         vec3 hash3(float n) { return fract(sin(vec3(n, n + 1.7, n + 3.1) * vec3(43758.5453, 22578.1459, 19642.3490))); }
         void main() {
             int id = gl_VertexID / 2;
@@ -149,29 +152,60 @@ internal sealed unsafe class AtmosphereRenderer : IDisposable
             vec3 seed = hash3(float(id) * 0.6180339);
             float t = env_lightColor.w;
             vec3 vel = u_vel;
-            if (u_snow == 1)
-                vel.xz += vec2(sin(t * 0.9 + seed.x * 40.0), cos(t * 0.7 + seed.z * 40.0)) * 0.4;
-            vec3 p = seed * u_box + vel * t;
-            vec3 local = mod(p - u_eye, u_box) - 0.5 * u_box;
+            if (u_snow == 1) {
+                // flakes fall at their own pace and drift on small eddies
+                vel.y *= 0.7 + 0.6 * seed.y;
+                float ph = seed.x * 40.0;
+                vel.xz += vec2(sin(t * (0.6 + seed.z) + ph), cos(t * (0.5 + seed.x) + ph * 1.3)) * 0.6;
+            }
+            // snow: half the flakes fill a small box close to the camera (what makes a snowfall read on
+            // screen), the rest the whole box for depth
+            float box = (u_snow == 1 && (id & 1) == 0) ? u_box * 0.25 : u_box;
+            vec3 p = seed * box + vel * t;
+            vec3 local = mod(p - u_eye, box) - 0.5 * box;
             vec3 world = u_eye + local;
             if (end == 1) world -= vel * u_streak;
-            v_alpha = 1.0 - smoothstep(u_box * 0.25, u_box * 0.5, length(local));
-            gl_Position = u_vp * vec4(world, 1.0);
-            gl_PointSize = clamp(40.0 / max(length(local), 0.5), 1.5, 4.0);
+            float d = length(local);
+            v_dist = d;
+            v_alpha = 1.0 - smoothstep(box * 0.3, box * 0.5, d);
+            vec4 clip = u_vp * vec4(world, 1.0);
+            gl_Position = clip;
+            if (u_snow == 1) {
+                // a flake sized by perspective (drawn 6..14 cm, a little larger than life so it reads on screen):
+                // big and soft near the camera, fine far away
+                float size = mix(0.06, 0.14, fract(seed.y * 7.13));
+                vec4 up = u_vp * vec4(world + vec3(0.0, size, 0.0), 1.0);
+                float px = abs(up.y / up.w - clip.y / clip.w) * 0.5 * u_viewH;
+                px = max(px, length((u_vp * vec4(world + vec3(size, 0.0, 0.0), 1.0)).xy / clip.w - clip.xy / clip.w) * 0.5 * u_viewH);
+                gl_PointSize = clamp(px, 1.5, 32.0);
+                // flakes thinner than a pixel fade instead of shrinking further
+                v_alpha *= clamp(px / 1.5, 0.55, 1.0);
+                v_soft = clamp((px - 2.0) / 14.0, 0.0, 1.0);
+            } else {
+                gl_PointSize = 1.0;
+                v_soft = 0.0;
+            }
         }
         """;
 
     private const string PrecipFs = """
         in float v_alpha;
+        in float v_dist;
+        in float v_soft;
         uniform int u_snow;
         out vec4 o_color;
         void main() {
             vec3 light = env_ambient.rgb + env_lightColor.rgb;
             if (u_snow == 1) {
-                // round flakes, soft edged
-                float r = length(gl_PointCoord - vec2(0.5));
-                if (r > 0.5) discard;
-                o_color = vec4(min(light * 1.15, vec3(1.0)), v_alpha * 0.9 * (1.0 - smoothstep(0.3, 0.5, r)));
+                // soft round flakes: a gaussian blob, blurrier the closer (bigger) it is, tinted by the light and the fog
+                vec2 c = gl_PointCoord - vec2(0.5);
+                float r2 = dot(c, c) * 4.0;
+                if (r2 > 1.0) discard;
+                float k = mix(3.5, 1.6, v_soft);
+                float a = exp(-k * r2) * (1.0 - r2);
+                vec3 col = min(light * vec3(1.02, 1.04, 1.08), vec3(0.97));
+                col = mix(col, env_fog.rgb, envFogAmount(v_dist) * 0.5);
+                o_color = vec4(col, v_alpha * a * mix(0.95, 0.7, v_soft));
                 return;
             }
             // rain reads as grey streaks, a little darker than the sky behind it
@@ -260,7 +294,8 @@ internal sealed unsafe class AtmosphereRenderer : IDisposable
             return 0;
         if (env.CloudQuality != CloudQuality.Off && env.CloudCover > 0.01f && eyeY > env.CloudTop)
             return 0;
-        var max = env.CloudQuality == CloudQuality.High ? 10000 : 5000;
+        var snow = env.Precipitation == PrecipitationKind.Snow;
+        var max = (env.CloudQuality == CloudQuality.High ? 10000 : 5000) * (snow ? 4 : 1);
         return (int)(max * Math.Clamp(env.PrecipitationIntensity, 0, 1));
     }
 
@@ -282,7 +317,10 @@ internal sealed unsafe class AtmosphereRenderer : IDisposable
         _gl.UseProgram(_precip);
         _gl.UniformMatrix4(_gl.GetUniformLocation(_precip, "u_vp"), 1, false, (float*)&vp);
         _gl.Uniform3(_gl.GetUniformLocation(_precip, "u_eye"), eye.X, eye.Y, eye.Z);
-        _gl.Uniform1(_gl.GetUniformLocation(_precip, "u_box"), snow ? 30f : 36f);
+        _gl.Uniform1(_gl.GetUniformLocation(_precip, "u_box"), snow ? 60f : 36f);
+        Span<int> viewport = stackalloc int[4];
+        _gl.GetInteger(GetPName.Viewport, viewport);
+        _gl.Uniform1(_gl.GetUniformLocation(_precip, "u_viewH"), (float)Math.Max(viewport[3], 1));
         _gl.Uniform3(_gl.GetUniformLocation(_precip, "u_vel"), vel.X, vel.Y, vel.Z);
         _gl.Uniform1(_gl.GetUniformLocation(_precip, "u_streak"), snow ? 0f : 0.09f);
         _gl.Uniform1(_gl.GetUniformLocation(_precip, "u_snow"), snow ? 1 : 0);
