@@ -206,10 +206,13 @@ public sealed partial class FlightDataView : UserControl
         Map.Layers.Add(new VehicleLayer(vm.MapModel));
         Map.Layers.Add(new PoiLayer(vm.Services.Pois));
         Map.Layers.Add(new GcsLocationLayer(vm.Services.GcsLocation));
+        Map.Layers.Add(new TrackerHomeLayer(vm.Services.TrackerHome));
         vm.Services.Pois.Changed -= OnPoisChanged;
         vm.Services.Pois.Changed += OnPoisChanged;
         vm.Services.GcsLocation.Changed -= OnGcsLocationChanged;
         vm.Services.GcsLocation.Changed += OnGcsLocationChanged;
+        vm.Services.TrackerHome.Changed -= OnGcsLocationChanged;
+        vm.Services.TrackerHome.Changed += OnGcsLocationChanged;
     }
 
     private void OnPoisChanged(object? sender, EventArgs e) => Map.InvalidateVisual();
