@@ -89,6 +89,7 @@ public sealed partial class FlightPlanView : UserControl
         Map.Layers.Add(new PlanVehicleLayer(vm));
         Map.Layers.Add(new PoiLayer(vm.Services.Pois));
         Map.Layers.Add(new GcsLocationLayer(vm.Services.GcsLocation));
+        Map.Layers.Add(new TrackerHomeLayer(vm.Services.TrackerHome));
         vm.Services.Pois.Changed -= OnPoisChanged;
         vm.Services.Pois.Changed += OnPoisChanged;
         vm.Services.Airports.Loaded -= OnAirportsLoaded;
@@ -97,6 +98,8 @@ public sealed partial class FlightPlanView : UserControl
         vm.Services.MapSettingsChanged += OnMapSettingsChanged;
         vm.Services.GcsLocation.Changed -= OnGcsLocationChanged;
         vm.Services.GcsLocation.Changed += OnGcsLocationChanged;
+        vm.Services.TrackerHome.Changed -= OnGcsLocationChanged;
+        vm.Services.TrackerHome.Changed += OnGcsLocationChanged;
 
         vm.MapChanged += OnMapChanged;
         vm.ZoomRequested += OnZoomRequested;
@@ -311,6 +314,7 @@ public sealed partial class FlightPlanView : UserControl
         items.Add(Item("DO_SET_ROI", () => vm.AddRoiHere(at)));
         items.Add(new Separator());
         items.Add(Item("Set Home Here", () => _ = vm.SetHomeHereAsync(at)));
+        items.Add(Item("Tracker Home", () => _ = vm.SetTrackerHomeHereAsync(at)));
         items.Add(Sub("Draw Polygon",
             Item("Add Polygon Point", () => vm.AddPolygonPoint(at)),
             Item("Clear Polygon", () => vm.ClearPolygonCommand.Execute(null), vm.HasPolygon),
