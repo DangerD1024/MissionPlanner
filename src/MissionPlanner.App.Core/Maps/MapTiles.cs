@@ -16,9 +16,6 @@ public static class MapTiles
     private static readonly object InitLock = new();
     private static bool _initialized;
 
-    /// <summary>Maximum tile downloads in flight; most tile servers throttle above this.</summary>
-    private static readonly SemaphoreSlim Downloads = new(6);
-
     /// <summary>
     /// Must run before anything touches <see cref="GMaps.Instance"/>: without an image proxy the
     /// GMaps static constructor goes looking for the WinForms assembly.
@@ -42,6 +39,12 @@ public static class MapTiles
                 cache.CacheLocation = cacheDirectory;
 
             GMaps.Instance.PrimaryCache = cache;
+            // GMap.NET writes downloaded tiles to the cache on one thread, one tile every 333 ms, and holds off for
+            // seconds after every read (both meant for its SQLite cache): a screenful took 10 s or more to reach the
+            // disk and kept missing it under steady use, so the same tiles were downloaded again next time. The
+            // tile-per-file cache needs neither.
+            GMaps.Instance.BoostCacheEngine = true;
+            GMaps.Instance.CacheOnIdleRead = false;
             PurgeBlockedOsmTilesOnce(cache.CacheLocation);
             // Mission Planner's map access mode (server and cache, server only, cache only)
             GMaps.Instance.Mode = MapOptions.AccessMode;
@@ -129,74 +132,147 @@ public static class MapTiles
     /// <summary>Raised on a worker thread when a provider request fails (HTTP error, throttling, non-image reply).</summary>
     public static event Action<GMapProvider, int, Exception>? TileFailed;
 
-    private static readonly ConcurrentDictionary<Guid, bool> ProvidersInitialized = new();
+    private static readonly ConcurrentDictionary<Guid, Lazy<bool>> ProvidersInitialized = new();
 
     /// <summary>
     /// Runs the provider's one-time setup (the WinForms map control does this when a provider is
     /// selected). Google looks up the current imagery version here; its built-in one is stale and
-    /// the server answers 404 without it. Bing fetches its tile URL metadata.
+    /// the server answers 404 without it. Bing fetches its tile URL metadata. A second caller waits
+    /// for the first one's setup instead of going on without it.
     /// </summary>
     public static void PrepareProvider(GMapProvider provider)
     {
         foreach (var layer in provider.Overlays ?? [provider])
         {
-            if (ProvidersInitialized.TryAdd(layer.Id, true))
+            _ = ProvidersInitialized.GetOrAdd(layer.Id, id => new Lazy<bool>(() =>
             {
-                layer.OnInitialized();
+                try
+                {
+                    layer.OnInitialized();
+                }
+                catch (Exception)
+                {
+                    // offline: the built-in defaults stay
+                }
+
                 if (layer is GoogleMapProviderBase)
                     _ = GoogleVersions.RefreshOnceAsync();
-            }
+                return true;
+            })).Value;
         }
     }
 
     /// <summary>
     /// One map tile as its stacked layers (a hybrid map is imagery plus a labels layer).
-    /// <see cref="Complete"/> is false when any layer failed, so the caller can retry later.
+    /// <see cref="Complete"/> is false when any layer failed, so the caller can retry later;
+    /// <see cref="Error"/> then says why (HTTP status, timeout, not in the cache).
     /// </summary>
-    public sealed record TileLayers(IReadOnlyList<byte[]> Layers, bool Complete);
+    public sealed record TileLayers(IReadOnlyList<byte[]> Layers, bool Complete, string? Error = null);
 
-    public static async Task<TileLayers> GetTileLayersAsync(GMapProvider provider, long x, long y, int zoom, CancellationToken cancel = default)
+    /// <summary>
+    /// Priority of requests that don't say (the 3D view's imagery): after the middle of the 2D map, before its
+    /// edges' neighbours. Lower comes first; the 2D map passes each tile's distance in tiles from its middle.
+    /// </summary>
+    public const double DefaultPriority = 8;
+
+    /// <summary>Priority of bulk downloads (prefetch): only when nothing on screen is waiting.</summary>
+    public const double BackgroundPriority = 1000;
+
+    /// <summary>
+    /// Downloads in flight at once (over all providers). Each provider keeps one HttpClient, so connections are
+    /// reused; the servers (Google mt0-3, Bing t0-3, ...) are shared out by tile, so this is 2-4 per host.
+    /// </summary>
+    public const int MaxDownloads = 8;
+
+    /// <summary>Tiles from the disk cache at once, else downloaded through <see cref="Downloads"/> by priority.</summary>
+    private static readonly TileFetcher Fetcher = CreateFetcher();
+
+    /// <summary>The downloads waiting and running (tiles found in the cache never go through it).</summary>
+    public static TileFetchQueue Downloads => Fetcher.Downloads;
+
+    /// <summary>Counts and times of tile reads since start, for diagnostics (MP_LOG_TILES=1 prints them).</summary>
+    public static TileLoadStats Stats => Fetcher.Stats;
+
+    private static TileFetcher CreateFetcher()
     {
-        var overlays = provider.Overlays ?? [provider];
-        var layers = new List<byte[]>(overlays.Length);
-        var complete = true;
-        foreach (var layer in overlays)
+        var fetcher = new TileFetcher(new TileFetchQueue(MaxDownloads, TimeSpan.FromSeconds(20)), t => ReadCache(t.Provider, t.X, t.Y, t.Zoom),
+            t =>
+            {
+                using var image = GMaps.Instance.GetImageFrom(t.Provider, new GPoint(t.X, t.Y), t.Zoom, out var error);
+                return (image?.Data?.ToArray(), error);
+            })
         {
-            var bytes = await GetTileAsync(layer, x, y, zoom, cancel).ConfigureAwait(false);
-            if (bytes == null)
-                complete = false;
-            else
+            CacheOnly = () => GMaps.Instance.Mode == AccessMode.CacheOnly,
+            // some providers do blocking HTTP in their setup, so it runs on the fetcher's pool thread, off the UI thread
+            Prepare = t => PrepareProvider(t.Provider),
+            BeforeDownload = async (t, cancel) =>
+            {
+                // Google's tiles need its current version (the built-in one answers 404): wait for the lookup, briefly
+                if (t.Provider is not GoogleMapProviderBase)
+                    return;
+                try
+                {
+                    await GoogleVersions.RefreshOnceAsync().WaitAsync(TimeSpan.FromSeconds(5), cancel).ConfigureAwait(false);
+                }
+                catch (TimeoutException)
+                {
+                }
+            },
+        };
+        fetcher.Failed += (t, error) => TileFailed?.Invoke(t.Provider, t.Zoom, error);
+        return fetcher;
+    }
+
+    public static Task<TileLayers> GetTileLayersAsync(GMapProvider provider, long x, long y, int zoom, CancellationToken cancel = default) =>
+        GetTileLayersAsync(provider, x, y, zoom, DefaultPriority, cancel);
+
+    /// <summary>All of a tile's layers, requested together (a hybrid tile is not two round trips one after the other).</summary>
+    public static async Task<TileLayers> GetTileLayersAsync(GMapProvider provider, long x, long y, int zoom, double priority, CancellationToken cancel)
+    {
+        Initialize();
+        var overlays = provider.Overlays ?? [provider];
+        var results = await Task.WhenAll(overlays.Select(layer => Fetcher.FetchAsync(new TileRequest(layer, x, y, zoom), priority, cancel)))
+            .ConfigureAwait(false);
+        var layers = new List<byte[]>(overlays.Length);
+        string? error = null;
+        foreach (var (bytes, err) in results)
+        {
+            if (bytes != null)
                 layers.Add(bytes);
+            else
+                error ??= err ?? "no tile";
         }
 
-        return new TileLayers(layers, complete);
+        return new TileLayers(layers, error == null, error);
     }
 
     /// <summary>
-    /// Fetches one tile of a single provider (memory cache, then disk cache, then server). Returns
-    /// null when the server has no tile or the request failed.
+    /// Fetches one tile of a single provider (disk cache, then server). Returns null when the server has no tile
+    /// or the request failed.
     /// </summary>
-    public static async Task<byte[]?> GetTileAsync(GMapProvider provider, long x, long y, int zoom, CancellationToken cancel = default)
+    public static Task<byte[]?> GetTileAsync(GMapProvider provider, long x, long y, int zoom, CancellationToken cancel = default) =>
+        GetTileAsync(provider, x, y, zoom, DefaultPriority, cancel);
+
+    /// <summary>As <see cref="GetTileAsync(GMapProvider,long,long,int,CancellationToken)"/>, downloaded in turn by <paramref name="priority"/> (lower first).</summary>
+    public static async Task<byte[]?> GetTileAsync(GMapProvider provider, long x, long y, int zoom, double priority, CancellationToken cancel)
     {
         Initialize();
+        return (await Fetcher.FetchAsync(new TileRequest(provider, x, y, zoom), priority, cancel).ConfigureAwait(false)).Bytes;
+    }
 
-        await Downloads.WaitAsync(cancel).ConfigureAwait(false);
+    /// <summary>The tile from the disk cache, or null (also when the map is set to server only).</summary>
+    private static byte[]? ReadCache(GMapProvider provider, long x, long y, int zoom)
+    {
+        if (GMaps.Instance.Mode == AccessMode.ServerOnly || provider.BypassCache || GMaps.Instance.PrimaryCache is not { } cache)
+            return null;
         try
         {
-            cancel.ThrowIfCancellationRequested();
-            return await Task.Run(() =>
-            {
-                // some providers do blocking HTTP in their setup, so it runs here, off the UI thread
-                PrepareProvider(provider);
-                using var image = GMaps.Instance.GetImageFrom(provider, new GPoint(x, y), zoom, out var error);
-                if (error != null)
-                    TileFailed?.Invoke(provider, zoom, error);
-                return image?.Data?.ToArray();
-            }, cancel).ConfigureAwait(false);
+            using var image = cache.GetImageFromCache(provider.DbId, new GPoint(x, y), zoom);
+            return image?.Data?.ToArray();
         }
-        finally
+        catch (Exception)
         {
-            Downloads.Release();
+            return null;
         }
     }
 

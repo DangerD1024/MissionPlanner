@@ -155,6 +155,22 @@ public sealed class MapView : Control
     private double _pinchStartSpread;
     private int _pinchStartZoom;
 
+    public static readonly StyledProperty<bool> ShowLoadIndicatorProperty =
+        AvaloniaProperty.Register<MapView, bool>(nameof(ShowLoadIndicator), true);
+
+    public static readonly StyledProperty<Thickness> LoadIndicatorMarginProperty =
+        AvaloniaProperty.Register<MapView, Thickness>(nameof(LoadIndicatorMargin), new Thickness(0, 0, 10, 10));
+
+    // the loading badge: requests out (ring prefetch not counted), tiles in view that failed, the last error
+    private readonly TileLoadIndicator _indicator;
+    private int _pendingLoads;
+    private int _failedInView;
+    private string? _newError;
+    private bool _activitySyncPosted;
+
+    // tiles one ring outside the view, fetched at a low priority once the view itself has loaded (panning finds them ready)
+    private const double RingPriority = 50;
+
     static MapView()
     {
         AffectsRender<MapView>(ProviderProperty, CenterLatProperty, CenterLngProperty, ZoomProperty);
@@ -165,6 +181,39 @@ public sealed class MapView : Control
     public MapView()
     {
         Layers.CollectionChanged += (_, _) => InvalidateVisual();
+        _indicator = new TileLoadIndicator
+        {
+            Activity = TileActivity,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom,
+            Margin = LoadIndicatorMargin,
+        };
+        VisualChildren.Add(_indicator);
+        LogicalChildren.Add(_indicator);
+    }
+
+    /// <summary>What this map is fetching (the badge in its corner shows it).</summary>
+    public TileLoadActivity TileActivity { get; } = new();
+
+    /// <summary>False when the view shows <see cref="TileActivity"/> itself (a map that is turned would turn its badge).</summary>
+    public bool ShowLoadIndicator
+    {
+        get => GetValue(ShowLoadIndicatorProperty);
+        set => SetValue(ShowLoadIndicatorProperty, value);
+    }
+
+    /// <summary>Where the badge sits in the bottom-right corner (raise it above the view's own overlays there).</summary>
+    public Thickness LoadIndicatorMargin
+    {
+        get => GetValue(LoadIndicatorMarginProperty);
+        set => SetValue(LoadIndicatorMarginProperty, value);
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        _indicator.Measure(availableSize);
+        // the map takes whatever room it is given; the badge does not size it
+        return default;
     }
 
     public GMapProvider? Provider
@@ -292,55 +341,89 @@ public sealed class MapView : Control
         var parts = 1L << shift;
 
         _frame++;
+        // tiles are requested from the middle of what is shown outwards, each at its distance from the middle (in
+        // tiles) as its download priority, so the middle loads first however many are waiting
+        var midX = (originX + (visLeft + visRight) / 2) / tw;
+        var midY = (originY + (visTop + visBottom) / 2) / th;
+        _order.Clear();
         for (var ty = minTy; ty <= maxTy; ty++)
         {
             for (var tx = minTx; tx <= maxTx; tx++)
+                _order.Add((tx, ty, Math.Sqrt((tx + 0.5 - midX) * (tx + 0.5 - midX) + (ty + 0.5 - midY) * (ty + 0.5 - midY))));
+        }
+
+        _order.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        var viewLoading = false;
+        var failedInView = 0;
+        foreach (var (tx, ty, distance) in _order)
+        {
+            // wrap around the antimeridian
+            var wx = Mod(tx, maxTile.Width + 1);
+            var entry = GetOrRequest(provider, new TileKey(provider.DbId, tileZoom, wx >> shift, ty >> shift), distance);
+            viewLoading |= entry.Loading;
+            // each failed tile once (past the deepest level several display tiles share one)
+            if (!entry.Loading && !entry.Complete && entry.Attempts > 0 && entry.FailCountedFrame != _frame)
             {
-                // wrap around the antimeridian
-                var wx = Mod(tx, maxTile.Width + 1);
-                var entry = GetOrRequest(provider, new TileKey(provider.DbId, tileZoom, wx >> shift, ty >> shift));
-                // a half-pixel overlap hides seams left by display scaling
-                var dest = new Rect(tx * tw - originX, ty * th - originY, tw + 0.5, th + 0.5);
-                if (entry.Layers.Length == 0)
-                {
-                    // not loaded yet: what is cached instead of a blank square — a lower level enlarged (after
-                    // zooming in), with the tiles of the deeper levels just seen shrunk over it (after zooming out)
-                    DrawFromLowerLevel(context, provider, zoom, tileZoom - 1, wx, ty, dest);
-                    if (shift == 0)
-                        DrawFromHigherLevels(context, provider, zoom, wx, ty, dest);
-                    continue;
-                }
-
+                entry.FailCountedFrame = _frame;
+                failedInView++;
+            }
+            // a half-pixel overlap hides seams left by display scaling
+            var dest = new Rect(tx * tw - originX, ty * th - originY, tw + 0.5, th + 0.5);
+            if (entry.Layers.Length == 0)
+            {
+                // not loaded yet: what is cached instead of a blank square — a lower level enlarged (after
+                // zooming in), with the tiles of the deeper levels just seen shrunk over it (after zooming out)
+                DrawFromLowerLevel(context, provider, zoom, tileZoom - 1, wx, ty, dest);
                 if (shift == 0)
-                {
-                    foreach (var layer in entry.Layers)
-                        context.DrawImage(layer, dest);
-                    continue;
-                }
+                    DrawFromHigherLevels(context, provider, zoom, wx, ty, dest);
+                continue;
+            }
 
-                var parent = new TileKey(provider.DbId, tileZoom, wx >> shift, ty >> shift);
-                var sharpLayers = Enhanced(provider, parent, entry, shift, Mod(wx, parts), Mod(ty, parts));
-                if (TileDebug)
-                    (_debugLabels ??= new()).Add((dest, $"P{parent.X % 1000},{parent.Y % 1000} s{Mod(wx, parts)},{Mod(ty, parts)} {(sharpLayers != null ? "E" : "F")}"));
-                if (sharpLayers is { } sharp)
-                {
-                    // the whole bitmap, given in its pixels (Avalonia reads the source rectangle as pixels)
-                    foreach (var layer in sharp)
-                        context.DrawImage(layer, new Rect(0, 0, layer.PixelSize.Width, layer.PixelSize.Height), dest);
-                    continue;
-                }
+            if (shift == 0)
+            {
+                foreach (var layer in entry.Layers)
+                    context.DrawImage(layer, dest);
+                continue;
+            }
 
-                // until the sharpened copy is ready: the screen's own smooth stretch
-                using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+            var parent = new TileKey(provider.DbId, tileZoom, wx >> shift, ty >> shift);
+            var sharpLayers = Enhanced(provider, parent, entry, shift, Mod(wx, parts), Mod(ty, parts), distance);
+            if (TileDebug)
+                (_debugLabels ??= new()).Add((dest, $"P{parent.X % 1000},{parent.Y % 1000} s{Mod(wx, parts)},{Mod(ty, parts)} {(sharpLayers != null ? "E" : "F")}"));
+            if (sharpLayers is { } sharp)
+            {
+                // the whole bitmap, given in its pixels (Avalonia reads the source rectangle as pixels)
+                foreach (var layer in sharp)
+                    context.DrawImage(layer, new Rect(0, 0, layer.PixelSize.Width, layer.PixelSize.Height), dest);
+                continue;
+            }
+
+            // until the sharpened copy is ready: the screen's own smooth stretch
+            using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+            {
+                foreach (var layer in entry.Layers)
                 {
-                    foreach (var layer in entry.Layers)
-                    {
-                        // the source rectangle is in the bitmap's pixels, not its DIP size (a tile that says 72 dpi)
-                        var pw = (double)layer.PixelSize.Width / parts;
-                        var ph = (double)layer.PixelSize.Height / parts;
-                        var source = new Rect(Mod(wx, parts) * pw, Mod(ty, parts) * ph, pw, ph);
-                        context.DrawImage(layer, source, dest);
-                    }
+                    // the source rectangle is in the bitmap's pixels, not its DIP size (a tile that says 72 dpi)
+                    var pw = (double)layer.PixelSize.Width / parts;
+                    var ph = (double)layer.PixelSize.Height / parts;
+                    var source = new Rect(Mod(wx, parts) * pw, Mod(ty, parts) * ph, pw, ph);
+                    context.DrawImage(layer, source, dest);
+                }
+            }
+        }
+
+        // once the view has all it can get, the ring just outside it, so a pan finds those tiles ready
+        if (!viewLoading && shift == 0 && s == 1 && !_pinching)
+        {
+            for (var ty = Math.Max(0, minTy - 1); ty <= Math.Min(maxTile.Height, maxTy + 1); ty++)
+            {
+                for (var tx = minTx - 1; tx <= maxTx + 1; tx++)
+                {
+                    if (tx >= minTx && tx <= maxTx && ty >= minTy && ty <= maxTy)
+                        continue;
+                    var distance = Math.Sqrt((tx + 0.5 - midX) * (tx + 0.5 - midX) + (ty + 0.5 - midY) * (ty + 0.5 - midY));
+                    GetOrRequest(provider, new TileKey(provider.DbId, tileZoom, Mod(tx, maxTile.Width + 1), ty), RingPriority + distance,
+                        background: true);
                 }
             }
         }
@@ -358,12 +441,58 @@ public sealed class MapView : Control
                 layer.Render(context, vp);
         }
 
+        CancelStaleLoads();
+        if (failedInView != _failedInView)
+        {
+            _failedInView = failedInView;
+            ScheduleActivitySync();
+        }
+
         Evict();
+    }
+
+    private readonly List<(long X, long Y, double Distance)> _order = new();
+
+    /// <summary>
+    /// Downloads still queued for tiles this frame did not draw (panned or zoomed away) are dropped, so the tiles now
+    /// in view do not wait behind them. One already downloading finishes (and lands in the disk cache).
+    /// </summary>
+    private void CancelStaleLoads()
+    {
+        foreach (var entry in _tiles.Values)
+        {
+            if (entry.Loading && entry.LastUsed != _frame && entry.Cancel is { IsCancellationRequested: false } cts)
+                cts.Cancel();
+        }
+    }
+
+    /// <summary>Hands the counts to <see cref="TileActivity"/> once things settle (never while drawing).</summary>
+    private void ScheduleActivitySync()
+    {
+        if (_activitySyncPosted)
+            return;
+        _activitySyncPosted = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _activitySyncPosted = false;
+            var error = _newError;
+            _newError = null;
+            TileActivity.Report(_pendingLoads, _failedInView, error);
+            if (TileActivity.NextExpiry() is { } expiry)
+                DispatcherTimer.RunOnce(TileActivity.Update, expiry + TimeSpan.FromMilliseconds(50));
+        }, DispatcherPriority.Background);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+
+        if (change.Property == ShowLoadIndicatorProperty)
+            _indicator.IsVisible = ShowLoadIndicator;
+        else if (change.Property == LoadIndicatorMarginProperty)
+            _indicator.Margin = LoadIndicatorMargin;
+        else if (change.Property == IsVisibleProperty && !IsVisible)
+            CancelPendingLoads(); // hidden (DATA showing only 3D): its queued downloads are not wanted now
 
         if (change.Property == ProviderProperty && Provider is { } selected)
         {
@@ -723,7 +852,7 @@ public sealed class MapView : Control
     /// reads a few pixels of the neighbouring tile, so parts on both sides of a tile boundary meet without a step;
     /// it is made again once a neighbour that was missing has loaded.
     /// </summary>
-    private Bitmap[]? Enhanced(GMapProvider provider, TileKey parent, TileEntry entry, int shift, long sx, long sy)
+    private Bitmap[]? Enhanced(GMapProvider provider, TileKey parent, TileEntry entry, int shift, long sx, long sy, double priority)
     {
         var quality = MapOptions.UpscaleQuality;
         var key = new EnhancedKey(parent, shift, sx, sy, quality);
@@ -743,7 +872,7 @@ public sealed class MapView : Control
                 if (touches && ny >= 0 && ny <= maxXY.Height)
                 {
                     var nkey = parent with { X = Mod(parent.X + dx, maxXY.Width + 1), Y = ny };
-                    neighbours[n] = GetOrRequest(provider, nkey);
+                    neighbours[n] = GetOrRequest(provider, nkey, priority + 1);
                 }
 
                 n++;
@@ -958,40 +1087,52 @@ public sealed class MapView : Control
         TopLevel.GetTopLevel(this)?.RequestAnimationFrame(AnimationFrame);
     }
 
-    private TileEntry GetOrRequest(GMapProvider provider, TileKey key)
+    /// <param name="priority">Download order (lower first): the tile's distance in tiles from the middle of the view.</param>
+    /// <param name="background">Fetched ahead (the ring outside the view): not counted on the loading badge.</param>
+    private TileEntry GetOrRequest(GMapProvider provider, TileKey key, double priority, bool background = false)
     {
         if (!_tiles.TryGetValue(key, out var entry))
         {
             entry = new TileEntry();
             _tiles[key] = entry;
-            StartLoad(provider, key, entry);
+            StartLoad(provider, key, entry, priority, background);
         }
         else if (!entry.Loading && !entry.Complete && entry.Attempts <= RetryDelays.Length &&
                  DateTime.UtcNow >= entry.RetryAt)
         {
-            StartLoad(provider, key, entry);
+            StartLoad(provider, key, entry, priority, background);
         }
 
         entry.LastUsed = _frame;
         return entry;
     }
 
-    private void StartLoad(GMapProvider provider, TileKey key, TileEntry entry)
+    private void StartLoad(GMapProvider provider, TileKey key, TileEntry entry, double priority, bool background)
     {
         entry.Loading = true;
         entry.Attempts++;
-        _ = LoadAsync(provider, key, entry, _loads.Token);
+        entry.Counted = !background;
+        entry.Cancel = CancellationTokenSource.CreateLinkedTokenSource(_loads.Token);
+        if (entry.Counted)
+        {
+            _pendingLoads++;
+            ScheduleActivitySync();
+        }
+
+        _ = LoadAsync(provider, key, entry, priority, entry.Cancel);
     }
 
-    private async Task LoadAsync(GMapProvider provider, TileKey key, TileEntry entry, CancellationToken cancel)
+    private async Task LoadAsync(GMapProvider provider, TileKey key, TileEntry entry, double priority, CancellationTokenSource cts)
     {
         var bitmaps = new List<Bitmap>();
         var encoded = new List<byte[]>();
         var complete = false;
         var cancelled = false;
+        string? error = null;
         try
         {
-            var tile = await MapTiles.GetTileLayersAsync(provider, key.X, key.Y, key.Zoom, cancel).ConfigureAwait(false);
+            var tile = await MapTiles.GetTileLayersAsync(provider, key.X, key.Y, key.Zoom, priority, cts.Token).ConfigureAwait(false);
+            // decoded here, on a pool thread, not on the UI thread
             foreach (var bytes in tile.Layers)
             {
                 using var stream = new MemoryStream(bytes, writable: false);
@@ -1000,6 +1141,7 @@ public sealed class MapView : Control
             }
 
             complete = tile.Complete;
+            error = tile.Error;
         }
         catch (OperationCanceledException)
         {
@@ -1009,10 +1151,23 @@ public sealed class MapView : Control
         {
             // a bad tile must not take the map down; it is retried later
             System.Diagnostics.Trace.WriteLine($"tile {key} failed: {ex.Message}");
+            error = ex.Message;
         }
 
         Dispatcher.UIThread.Post(() =>
         {
+            if (ReferenceEquals(entry.Cancel, cts))
+                entry.Cancel = null;
+            cts.Dispose();
+            if (entry.Counted)
+            {
+                entry.Counted = false;
+                _pendingLoads--;
+                if (!cancelled && !complete)
+                    _newError = error ?? "no tile";
+                ScheduleActivitySync();
+            }
+
             if (!_tiles.TryGetValue(key, out var current) || !ReferenceEquals(current, entry))
             {
                 bitmaps.ForEach(b => b.Dispose());
@@ -1124,6 +1279,11 @@ public sealed class MapView : Control
         public byte[][]? DecodedFrom;
         public bool Loading;
         public bool Complete;
+        /// <summary>Its request is counted on the loading badge (not a ring tile fetched ahead).</summary>
+        public bool Counted;
+        /// <summary>Drops its request if it is still queued when the tile leaves the view.</summary>
+        public CancellationTokenSource? Cancel;
+        public long FailCountedFrame;
         public int Attempts;
         public DateTime RetryAt;
         public long LastUsed;

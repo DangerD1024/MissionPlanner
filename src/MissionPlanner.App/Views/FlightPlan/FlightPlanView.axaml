@@ -90,8 +90,13 @@
                             Provider="{Binding SelectedMapProvider.Provider}"
                             CenterLat="{Binding CenterLat}"
                             CenterLng="{Binding CenterLng}"
-                            Zoom="{Binding Zoom}" />
+                            Zoom="{Binding Zoom}"
+                            ShowLoadIndicator="False" />
         </Panel>
+
+        <!-- tile loading badge: here rather than in the map, which Rotate Map turns; above Zoom to mission -->
+        <controls:TileLoadIndicator Activity="{Binding #Map.TileActivity}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                    Margin="10,10,10,50" />
 
         <!-- top left: map settings, then the distances for the mouse position (Mission Planner's top-left labels) -->
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" Spacing="6">

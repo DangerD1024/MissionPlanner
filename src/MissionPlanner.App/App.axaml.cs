@@ -33,6 +33,12 @@ public sealed class App : Application
         {
             MapTiles.TileFailed += (provider, zoom, error) =>
                 Console.WriteLine($"[tiles] {provider.Name} z{zoom}: {error.GetType().Name}: {error.Message}");
+            // where the time goes: cache hits, downloads, waits for a download slot
+            DispatcherTimer.Run(() =>
+            {
+                Console.WriteLine($"[tiles] {MapTiles.Stats}; queued {MapTiles.Downloads.Queued}, in flight {MapTiles.Downloads.InFlight}");
+                return true;
+            }, TimeSpan.FromSeconds(10));
         }
 
         var windows = new WindowService();

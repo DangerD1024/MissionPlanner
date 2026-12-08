@@ -11,11 +11,13 @@ namespace MissionPlanner.App.Core.Maps;
 public static partial class GoogleVersions
 {
     private const string Page = "https://maps.google.com/maps/api/js?v=3.2&sensor=false";
-    private static int _started;
+    private static readonly Lazy<Task> Lookup = new(RefreshAsync);
 
-    /// <summary>Runs the lookup once per process; failures leave the versions as they are.</summary>
-    public static Task RefreshOnceAsync() =>
-        Interlocked.Exchange(ref _started, 1) == 0 ? RefreshAsync() : Task.CompletedTask;
+    /// <summary>
+    /// Runs the lookup once per process and returns it (the same task to every caller, so tile requests can
+    /// wait for it instead of asking with the retired version and getting 404s); failures leave the versions as they are.
+    /// </summary>
+    public static Task RefreshOnceAsync() => Lookup.Value;
 
     private static async Task RefreshAsync()
     {
