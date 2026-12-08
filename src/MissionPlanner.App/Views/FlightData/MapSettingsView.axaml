@@ -108,6 +108,26 @@
           </StackPanel>
         </Border>
 
+        <!-- the DATA map only -->
+        <Border Classes="opt">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="head" Text="{l:Tr 'DATA map'}" />
+            <StackPanel Orientation="Horizontal" Spacing="8"
+                        ToolTip.Tip="{l:Tr 'Bar along the top of the map: the waypoints by distance along the route, those passed drawn larger, and how far the vehicle has flown'}">
+              <TextBlock Classes="label" Text="{l:Tr 'Mission distance bar'}" />
+              <ComboBox ItemsSource="{x:Static vm:MapSettingsViewModel.MissionBarModes}" SelectedItem="{Binding MissionBarMode}" MinWidth="240">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="cfg:UnitChoice">
+                    <TextBlock Text="{l:TrBind {Binding Label}}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+            <CheckBox Content="{l:Tr 'Double-click flies there (Fly To Here)'}" IsChecked="{Binding DoubleClickFlyTo}"
+                      ToolTip.Tip="{l:Tr 'Double-click or double-tap the map to send the vehicle there in Guided mode, after confirming the point'}" />
+          </StackPanel>
+        </Border>
+
       </StackPanel>
     </ScrollViewer>
 

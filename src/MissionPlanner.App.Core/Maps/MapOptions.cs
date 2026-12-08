@@ -28,6 +28,12 @@ public static class MapOptions
     /// <summary>How tiles are enlarged past the imagery's deepest zoom: Fsr1 (default), High (Lanczos) or Fast (cubic).</summary>
     public const string UpscaleKey = "next_map_upscale";
 
+    /// <summary>When the DATA map shows the mission distance bar: a <see cref="MissionBarMode"/> name (InAuto by default).</summary>
+    public const string MissionBarKey = "next_map_missionbar";
+
+    /// <summary>Double-click (double-tap) on the DATA map flies there after a confirmation (on unless switched off).</summary>
+    public const string DoubleClickFlyToKey = "next_map_dblclick_flyto";
+
     /// <summary>
     /// Points kept for the flown track when nothing is set. Mission Planner's default is 200 points taken every
     /// 0.3 s; this app keeps a point every 1.5 m instead, and has kept 2000 of them from the start.
@@ -54,6 +60,11 @@ public static class MapOptions
     public static UpscaleQuality UpscaleQuality =>
         Enum.TryParse<UpscaleQuality>(Settings.Instance[UpscaleKey], out var q) && Enum.IsDefined(q) ? q : UpscaleQuality.Fsr1;
 
+    public static MissionBarMode MissionBar =>
+        Enum.TryParse<MissionBarMode>(Settings.Instance[MissionBarKey], out var m) && Enum.IsDefined(m) ? m : MissionBarMode.InAuto;
+
+    public static bool DoubleClickFlyTo => Settings.Instance.GetBoolean(DoubleClickFlyToKey, true);
+
     public static bool DisplayHeading => Settings.Instance.GetBoolean(DisplayHeadingKey, true);
 
     public static bool DisplayNavBearing => Settings.Instance.GetBoolean(DisplayNavBearingKey, true);
@@ -68,4 +79,16 @@ public static class MapOptions
         Enum.TryParse<AccessMode>(Settings.Instance[AccessModeKey], out var mode) && Enum.IsDefined(mode)
             ? mode
             : AccessMode.ServerAndCache;
+}
+
+/// <summary>When the DATA map shows Mission Planner's mission distance bar.</summary>
+public enum MissionBarMode
+{
+    /// <summary>While the vehicle flies the mission (Auto), as Mission Planner.</summary>
+    InAuto,
+
+    /// <summary>Whenever there is a mission; the vehicle's progress only in Auto.</summary>
+    Always,
+
+    Off,
 }
