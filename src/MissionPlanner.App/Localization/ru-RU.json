@@ -4491,7 +4491,10 @@
     "Token accepted by Cesium ion.": "Cesium ion принял токен.",
     "Token not usable.": "Токен не подходит.",
     "Get a token": "Получить токен",
-    "Opens Cesium ion in the browser, where you create a token (free account)": "Открывает Cesium ion в браузере, где можно создать токен (бесплатная учётная запись)"
+    "Opens Cesium ion in the browser, where you create a token (free account)": "Открывает Cesium ion в браузере, где можно создать токен (бесплатная учётная запись)",
+    "Last error: {0}": "Последняя ошибка: {0}",
+    "Loading tiles {0}": "Загрузка тайлов {0}",
+    "{0} failed": "{0} с ошибкой"
   },
   "strings": {
     "'Plus'": "«Плюс»",

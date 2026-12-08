@@ -50,6 +50,11 @@
       <Setter Property="Margin" Value="0" />
     </Style>
 
+    <!-- the map's tile loading badge sits above the tuning graph while that is shown -->
+    <Style Selector="controls|MapView.tuning">
+      <Setter Property="LoadIndicatorMargin" Value="0,0,10,278" />
+    </Style>
+
     <!-- translucent panels over the map -->
     <Style Selector="Border.overlay">
       <Setter Property="Background" Value="{DynamicResource Overlay}" />
@@ -164,7 +169,8 @@
                           Provider="{Binding SelectedMapProvider.Provider}"
                           CenterLat="{Binding CenterLat}"
                           CenterLng="{Binding CenterLng}"
-                          Zoom="{Binding Zoom}" />
+                          Zoom="{Binding Zoom}"
+                          Classes.tuning="{Binding ShowTuning}" />
 
         <!-- provider, top right; zoom slider on the right edge below it -->
         <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10" Spacing="10">

@@ -4059,7 +4059,10 @@
     "Token accepted by Cesium ion.": "Cesium ion прийняв токен.",
     "Token not usable.": "Токен не підходить.",
     "Get a token": "Отримати токен",
-    "Opens Cesium ion in the browser, where you create a token (free account)": "Відкриває Cesium ion у браузері, де можна створити токен (безкоштовний обліковий запис)"
+    "Opens Cesium ion in the browser, where you create a token (free account)": "Відкриває Cesium ion у браузері, де можна створити токен (безкоштовний обліковий запис)",
+    "Last error: {0}": "Остання помилка: {0}",
+    "Loading tiles {0}": "Завантаження тайлів {0}",
+    "{0} failed": "{0} з помилкою"
   },
   "strings": {
     "'H'": "'Г'",

@@ -114,7 +114,8 @@ public sealed partial class TilePrefetchViewModel : PageViewModel, IDialogPage
     private int _failed;
 
     public TilePrefetchViewModel(GMapProvider provider, IReadOnlyList<TileId> tiles, IUiDispatcher ui)
-        : this(tiles, ui, async (t, c) => await MapTiles.GetTileAsync(provider, t.X, t.Y, t.Zoom, c).ConfigureAwait(false) != null)
+        // behind every tile a map on screen is waiting for
+        : this(tiles, ui, async (t, c) => await MapTiles.GetTileAsync(provider, t.X, t.Y, t.Zoom, MapTiles.BackgroundPriority, c).ConfigureAwait(false) != null)
     {
         ProviderName = provider.Name;
     }
