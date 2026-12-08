@@ -43,7 +43,12 @@ public sealed partial class LogBrowserView : UserControl
         Map.SizeChanged += (_, _) => FitMap();
 
         Graph.PointerMoved += OnGraphPointerMoved;
-        Graph.PointerExited += (_, _) => SetCursor(null);
+        Graph.PointerExited += (_, _) => SetCursor(_vm != null && !double.IsNaN(_vm.Replay.CursorTime) ? _vm.TrackPointAt(_vm.Replay.CursorTime) : null);
+        // a click (not a drag) on the graph moves the time cursor there
+        Graph.AddHandler(PointerPressedEvent, (_, e) => _graphPress = e.GetPosition(Graph), RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+        Graph.AddHandler(PointerReleasedEvent, OnGraphPointerReleased, RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+        FitButton.Click += (_, _) => View3D.FitFlight();
+        _playback.Tick += OnPlaybackTick;
 
         // Mission Planner's right click on a field: graph it against the right-hand Y axis, or
         // remove it when graphed (the tree takes the press to select the row: handled releases too)
@@ -69,15 +74,21 @@ public sealed partial class LogBrowserView : UserControl
             _vm.PropertyChanged -= OnVmChanged;
             _vm.Series.CollectionChanged -= OnSeriesChanged;
             _vm.FocusTimeRequested -= OnFocusTime;
+            _vm.Replay.PropertyChanged -= OnReplayChanged;
             foreach (var s in _lines.Keys)
                 s.PropertyChanged -= OnSeriesPropertyChanged;
         }
 
         _vm = vm;
         ResetPlot();
+        _playback.Stop();
+        View3D.Services = vm?.Services;
+        View3D.Replay = vm?.Replay;
         if (vm == null)
             return;
 
+        vm.Replay.PropertyChanged += OnReplayChanged;
+        UpdateCentreLayout();
         vm.PropertyChanged += OnVmChanged;
         vm.Series.CollectionChanged += OnSeriesChanged;
         vm.FocusTimeRequested += OnFocusTime;
@@ -86,6 +97,7 @@ public sealed partial class LogBrowserView : UserControl
         DrawMarkers();
         UpdateTrack();
         UpdateSideLayout();
+        DrawCursor(vm.Replay.CursorTime);
         Graph.Plot.Axes.Bottom.Label.Text = vm.XAxisLabel;
         Rescale(all: true);
     }
@@ -119,6 +131,7 @@ public sealed partial class LogBrowserView : UserControl
         _lines.Clear();
         _markers.Clear();
         _focus = null;
+        _cursorLine = null;
         Graph.Plot.Clear();
         Graph.Plot.Legend.IsVisible = false;
         Graph.Refresh();
@@ -151,7 +164,119 @@ public sealed partial class LogBrowserView : UserControl
                 // a new log: start from its whole time range
                 Rescale(all: true);
                 break;
+            case nameof(LogBrowserViewModel.ThreeDVisible):
+                UpdateCentreLayout();
+                break;
         }
+    }
+
+    // ---- time cursor and playback (shared with the 3D view) -----------------------------------
+
+    private readonly DispatcherTimer _playback = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    private readonly System.Diagnostics.Stopwatch _playClock = new();
+    private VerticalLine? _cursorLine;
+    private Point? _graphPress;
+    private long _lastGraphRefresh;
+
+    /// <summary>The graph over the 3D view when it is shown, alone otherwise.</summary>
+    private void UpdateCentreLayout()
+    {
+        var threeD = _vm?.ThreeDVisible == true;
+        Centre.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
+        Centre.RowDefinitions[1].Height = new GridLength(threeD ? 4 : 0);
+        Centre.RowDefinitions[2].Height = threeD ? new GridLength(1.2, GridUnitType.Star) : new GridLength(0);
+    }
+
+    private void OnReplayChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_vm == null)
+            return;
+        switch (e.PropertyName)
+        {
+            case nameof(LogReplayViewModel.CursorTime):
+                DrawCursor(_vm.Replay.CursorTime);
+                break;
+            case nameof(LogReplayViewModel.IsPlaying):
+                if (_vm.Replay.IsPlaying)
+                {
+                    _playClock.Restart();
+                    _playback.Start();
+                }
+                else
+                {
+                    _playback.Stop();
+                    DrawCursor(_vm.Replay.CursorTime, force: true);
+                }
+
+                break;
+        }
+    }
+
+    private void OnPlaybackTick(object? sender, EventArgs e)
+    {
+        var dt = _playClock.Elapsed.TotalSeconds;
+        _playClock.Restart();
+        // a stall (window dragged, debugger) does not jump the replay ahead
+        if (_vm == null || !_vm.Replay.Advance(Math.Min(dt, 0.25)))
+            _playback.Stop();
+    }
+
+    /// <summary>The cursor line on the graph and the map; the graph scrolls to keep it in view while playing.</summary>
+    private void DrawCursor(double time, bool force = false)
+    {
+        var p = Graph.Plot;
+        if (double.IsNaN(time))
+        {
+            if (_cursorLine != null)
+            {
+                p.Remove(_cursorLine);
+                _cursorLine = null;
+                Graph.Refresh();
+            }
+
+            return;
+        }
+
+        if (_cursorLine == null)
+        {
+            _cursorLine = p.Add.VerticalLine(time, 1.5f, Color.FromHex("#ff9f1a"));
+            _cursorLine.ExcludeFromLegend = true;
+            _cursorLine.EnableAutoscale = false;
+        }
+
+        _cursorLine.X = time;
+        if (_vm?.Replay.IsPlaying == true)
+        {
+            var lim = p.Axes.GetLimits();
+            if (time > lim.Right || time < lim.Left)
+            {
+                var width = lim.Right - lim.Left;
+                p.Axes.SetLimitsX(time - width * 0.1, time + width * 0.9);
+            }
+        }
+
+        SetCursor(_vm?.TrackPointAt(time));
+        // playing: the graph redraws ten times a second, the 3D view and map at frame rate
+        var now = Environment.TickCount64;
+        if (force || _vm?.Replay.IsPlaying != true || now - _lastGraphRefresh > 100)
+        {
+            _lastGraphRefresh = now;
+            Graph.Refresh();
+        }
+    }
+
+    private void OnGraphPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        var press = _graphPress;
+        _graphPress = null;
+        if (_vm == null || press is not { } from || e.InitialPressMouseButton != MouseButton.Left)
+            return;
+        var at = e.GetPosition(Graph);
+        if (Point.Distance(from, at) > 4)
+            return;
+        var scale = Graph.DisplayScale;
+        var c = Graph.Plot.GetCoordinates(new Pixel((float)(at.X * scale), (float)(at.Y * scale)));
+        _vm.Replay.Seek(c.X);
     }
 
     private void OnSeriesChanged(object? sender, NotifyCollectionChangedEventArgs e)
