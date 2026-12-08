@@ -128,6 +128,41 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public ConnectionViewModel Connection { get; }
 
+    // ---- the top menu, hidden for more map (Mission Planner's "Menu" strip) --------------------------
+
+    /// <summary>Kept in the settings: the menu stays hidden at the next start.</summary>
+    public const string MenuHiddenKey = "next_menu_hidden";
+
+    /// <summary>
+    /// The top bar (screens, port, connect) is hidden: a thin "Menu" strip across the top shows it again, as in
+    /// Mission Planner. The link's state stays on the strip; F12 and the other hotkeys keep working.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isMenuHidden = MissionPlanner.Utilities.Settings.Instance.GetBoolean(MenuHiddenKey, false);
+
+    partial void OnIsMenuHiddenChanged(bool value)
+    {
+        try
+        {
+            MissionPlanner.Utilities.Settings.Instance[MenuHiddenKey] = value.ToString();
+            MissionPlanner.Utilities.Settings.Instance.Save();
+        }
+        catch (Exception)
+        {
+            // not saved: hidden for this run only
+        }
+    }
+
+    [RelayCommand]
+    private void HideMenu() => IsMenuHidden = true;
+
+    [RelayCommand]
+    private void ShowMenu() => IsMenuHidden = false;
+
+    /// <summary>Ctrl+M: hide or show the top menu.</summary>
+    [RelayCommand]
+    private void ToggleMenu() => IsMenuHidden = !IsMenuHidden;
+
     public string Title
     {
         get

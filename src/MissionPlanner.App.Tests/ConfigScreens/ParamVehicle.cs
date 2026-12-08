@@ -37,6 +37,14 @@ internal sealed class ParamVehicle : IAsyncDisposable
 
     public float Value(string name) => _values[name];
 
+    /// <summary>When set, the answer to PARAM_REQUEST_LIST waits until this completes (a slow download).</summary>
+    public TaskCompletionSource? ListGate { get; set; }
+
+    private int _listRequests;
+
+    /// <summary>PARAM_REQUEST_LIST requests received.</summary>
+    public int ListRequests => Volatile.Read(ref _listRequests);
+
     private async Task SendLoop()
     {
         try
@@ -93,6 +101,25 @@ internal sealed class ParamVehicle : IAsyncDisposable
                 switch ((MAVLink.MAVLINK_MSG_ID)msg.msgid)
                 {
                     case MAVLink.MAVLINK_MSG_ID.PARAM_REQUEST_LIST:
+                        Interlocked.Increment(ref _listRequests);
+                        if (ListGate is { Task.IsCompleted: false } gate)
+                        {
+                            // a slow link: the list arrives once the test opens the gate
+                            _ = gate.Task.ContinueWith(_ =>
+                            {
+                                try
+                                {
+                                    for (var i = 0; i < _names.Count; i++)
+                                        SendParam(i);
+                                }
+                                catch (Exception)
+                                {
+                                    // the link closed meanwhile
+                                }
+                            }, TaskScheduler.Default);
+                            break;
+                        }
+
                         for (var i = 0; i < _names.Count; i++)
                             SendParam(i);
                         break;

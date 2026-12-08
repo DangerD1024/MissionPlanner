@@ -447,7 +447,7 @@ public sealed partial class PlannerSettingsViewModel : PageViewModel
     [ObservableProperty]
     private bool _noRcReceiver;
 
-    /// <summary>The parameter pages list the changes and ask before writing; off after "Don't ask again".</summary>
+    /// <summary>Ask before writing parameters: the parameter pages list the changes and ask; off after "Don't ask again".</summary>
     [ObservableProperty]
     private bool _confirmParamWrites;
 
