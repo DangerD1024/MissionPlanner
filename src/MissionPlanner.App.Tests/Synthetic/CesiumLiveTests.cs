@@ -42,7 +42,7 @@ public class CesiumLiveTests
                 t.Gpu = new object();
             if (tree.Fatal != null)
                 Assert.Fail(tree.Fatal.Message);
-            quiet = tree.UploadWanted.Count == 0 && drawn.Count > 0 ? quiet + 1 : 0;
+            quiet = !tree.Busy && drawn.Count > 0 ? quiet + 1 : 0;
             Thread.Sleep(100);
         }
 
@@ -107,6 +107,67 @@ public class CesiumLiveTests
         StringAssert.Contains(Tileset.Copyrights(drawn), "Google");
     }
 
+    /// <summary>Queenscliff, Sydney: where grey ground near the camera and streaks far away were reported.</summary>
+    private const double QLat = -33.783303, QLng = 151.285558;
+
+    /// <summary>
+    /// The terrain under a chase camera over Queenscliff (Cesium World Terrain stops at level 15 there: its level
+    /// 16 tiles answer 404) is drawn, and every drawn tile carries opaque Bing imagery; the deepest ones get it
+    /// three zooms finer than their level.
+    /// </summary>
+    [TestMethod]
+    [Timeout(240000, CooperativeCancellation = true)]
+    public async Task WorldTerrainUnderTheChaseCameraAtQueenscliffHasImagery()
+    {
+        using var fetcher = new HttpTileFetcher();
+        var ion = new IonClient(Token(), fetcher);
+        var res = await IonResource.OpenAsync(ion, fetcher, IonAssets.WorldTerrain, CancellationToken.None);
+        var bing = await BingImagery.OpenAsync(ion, fetcher, CancellationToken.None);
+        Assert.IsNotNull(bing, "ion's asset 2 is Bing");
+        var drape = new TerrainDrape(() => null, bing);
+        var results = new System.Collections.Concurrent.ConcurrentDictionary<GeoTileKey, (DrapeImage? Image, bool Deepest)>();
+        var terrain = new QuantizedTerrain(res, async (r, c) =>
+        {
+            var d = await drape.ForTileAsync(r, c);
+            results[r.Key] = (d, r.Deepest);
+            return d;
+        });
+        await terrain.LoadLayerAsync(CancellationToken.None);
+        // chase camera 80 m behind and 30° above a vehicle 60 m above sea level, looking north
+        var frame = new SceneFrame(QLat, QLng, 22);
+        var vehicle = new Vector3(0, 60, 0);
+        var eye = SceneCamera.ChasePosition(vehicle, 0, 30, 80);
+        var proj = SceneCamera.Projection(60 * MathF.PI / 180, 16f / 9, 0.3f, 20000f);
+        var view = new TileView(frame, new D3(eye.X, eye.Y, eye.Z), new Frustum(Matrix4x4.CreateLookAt(eye, vehicle, Vector3.UnitY) * proj),
+            TileView.Factor(proj, 540), 20000);
+        var drawn = Settle(terrain, view, 90);
+        foreach (var t in drawn.OrderByDescending(t => t.TerrainKey!.Value.Level))
+        {
+            var k = t.TerrainKey!.Value;
+            var c = frame.ToScene(t.Sphere.Centre);
+            var (d, deepest) = results.GetValueOrDefault(k);
+            Console.WriteLine($"{k} {(c - view.EyeScene).Length:0} m away: " +
+                              (d == null ? "no imagery" : $"z{d.Zoom} {d.TilesX}×{d.TilesY} tiles{(deepest ? ", deepest" : "")}{(d.Complete ? "" : ", gaps filled")}"));
+        }
+
+        Console.WriteLine($"{fetcher.NetworkRequests} requests; Bing tiles asked/failed {bing!.Counts}, Bing max zoom {bing.MaxZoom}");
+
+        var camLat = QLat - 70 / 111_000.0;
+        var under = drawn.SingleOrDefault(t => t.TerrainKey!.Value.Rect is var (w, s, e, n) && w <= QLng && QLng < e && s <= camLat && camLat < n);
+        Assert.IsNotNull(under, "the ground under the camera is drawn: " + string.Join(", ", drawn.Select(t => t.TerrainKey)));
+        Assert.IsTrue(under.TerrainKey!.Value.Level >= 15, "refined to the deepest terrain there: " + under.TerrainKey);
+        foreach (var t in drawn)
+        {
+            var (d, _) = results[t.TerrainKey!.Value];
+            Assert.IsNotNull(d, "imagery on " + t.TerrainKey);
+            Assert.AreEqual(0, t.Meshes![0].Parts[0].Texture, "textured " + t.TerrainKey);
+            for (var i = 3; i < d!.Rgba.Length; i += 4)
+                Assert.AreEqual(255, d.Rgba[i], "opaque imagery on " + t.TerrainKey);
+        }
+
+        Assert.AreEqual(18, results[under.TerrainKey!.Value].Image!.Zoom, "the deepest terrain gets level + 3");
+    }
+
     // ---- rendered off screen, saved as PNG (render-output/ next to the tests) --------------------
 
     [TestMethod]
@@ -121,7 +182,14 @@ public class CesiumLiveTests
         // above Zurich's old town, looking north over the Limmat towards the hills
         RenderLive(CesiumBuildings.OsmBuildings, 47.3690, 8.5410, 620, "live-terrain-osm-zurich");
 
-    private static void RenderLive(CesiumBuildings buildings, double lat, double lng, double altMsl, string name)
+    [TestMethod]
+    [Timeout(240000, CooperativeCancellation = true)]
+    public void RendersWorldTerrainWithBingAtQueenscliff() =>
+        // the user's report: chase view 80 m behind and above the vehicle over Queenscliff, Sydney
+        RenderLive(CesiumBuildings.OsmBuildings, QLat, QLng, 60, "live-terrain-bing-queenscliff", distance: 80, elevation: 30);
+
+    private static void RenderLive(CesiumBuildings buildings, double lat, double lng, double altMsl, string name,
+        double distance = 300, double elevation = 22)
     {
         var token = Token();
         var root = Path.Combine(TestEnvironment.DataRoot, "cesium-live-" + Guid.NewGuid().ToString("N"));
@@ -135,9 +203,9 @@ public class CesiumLiveTests
         view.Width = w;
         view.Height = h;
         view.OrbitHeading = 0;
-        view.OrbitElevation = 22;
-        view.Distance = 300;
-        var pose = new VehiclePose(lat, lng, altMsl, 0, 0, 0, 0, 0, 0, true, true, VehicleShape.Multirotor, altMsl - 100);
+        view.OrbitElevation = elevation;
+        view.Distance = distance;
+        var pose = new VehiclePose(lat, lng, altMsl, 0, 0, 0, 0, 0, 0, true, true, VehicleShape.Multirotor, Math.Max(altMsl - 100, 0));
         byte[]? last = null;
         long seq = 0;
         var started = DateTime.UtcNow;
