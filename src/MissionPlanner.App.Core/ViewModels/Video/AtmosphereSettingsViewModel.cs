@@ -39,6 +39,9 @@ public sealed partial class AtmosphereSettingsViewModel : ObservableObject
         scene.Atmosphere.Enabled = true;
     }
 
+    /// <summary>Whether the clouds and weather settings are offered (see <see cref="AtmosphereSettings.WeatherEnabled"/>).</summary>
+    public bool WeatherAvailable => AtmosphereSettings.WeatherEnabled;
+
     public IReadOnlyList<AtmosphereChoice<CloudQuality>> CloudQualities { get; } =
     [
         new(CloudQuality.Off, L.Tr("Off")),

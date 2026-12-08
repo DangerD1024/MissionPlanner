@@ -358,7 +358,8 @@ public class AtmosphereTests
         };
         s.Save(store.Set);
         Assert.IsTrue(AtmosphereSettings.Keys.All(k => k.StartsWith("next_3d_") && store.Values.ContainsKey(k)));
-        Assert.AreEqual(s, AtmosphereSettings.Load(store.Get));
+        // weather is switched off for now: a saved Live / Manual loads as Off, everything else round-trips
+        Assert.AreEqual(AtmosphereSettings.WeatherEnabled ? s : s with { Weather = WeatherMode.Off }, AtmosphereSettings.Load(store.Get));
 
         // nonsense in the file falls back or is clamped
         store.Values[AtmosphereSettings.CoverKey] = "250";

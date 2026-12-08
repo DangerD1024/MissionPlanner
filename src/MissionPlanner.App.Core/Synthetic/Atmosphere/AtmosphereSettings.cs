@@ -35,6 +35,12 @@ public sealed record AtmosphereSettings
     public const string WindFromKey = "next_3d_wx_wind_from";
     public const string ReadoutKey = "next_3d_readout";
 
+    /// <summary>
+    /// Weather (clouds, rain, snow, live conditions) is switched off for now: saved settings load as
+    /// Off and the settings page hides it. Time of day, sun, night lighting and stars stay.
+    /// </summary>
+    public const bool WeatherEnabled = false;
+
     public static string[] Keys { get; } =
     [
         RealTimeKey, ManualTimeKey, NightLightingKey, StarsKey, CloudQualityKey, WeatherKey, CoverKey, BaseKey,
@@ -92,7 +98,7 @@ public sealed record AtmosphereSettings
             NightLighting = Bool(get(NightLightingKey), d.NightLighting),
             Stars = Bool(get(StarsKey), d.Stars),
             CloudQuality = Enum.TryParse<CloudQuality>(get(CloudQualityKey), out var q) ? q : d.CloudQuality,
-            Weather = Enum.TryParse<WeatherMode>(get(WeatherKey), out var w) ? w : d.Weather,
+            Weather = WeatherEnabled && Enum.TryParse<WeatherMode>(get(WeatherKey), out var w) ? w : WeatherMode.Off,
             CloudCover = Num(get(CoverKey), d.CloudCover, 0, 100),
             CloudBase = Num(get(BaseKey), d.CloudBase, 100, 8000),
             VisibilityKm = Num(get(VisibilityKey), d.VisibilityKm, 0.1, 100),
