@@ -435,6 +435,21 @@ public sealed partial class MobileShellViewModel : ObservableObject
         MissionPlanner.Utilities.Settings.Instance.Save();
     }
 
+    /// <summary>The HUD's look, as on the desktop's HUD menu.</summary>
+    public IReadOnlyList<FlightData.HudTheme> HudThemeChoices => FlightData.HudThemes.All;
+
+    public FlightData.HudTheme HudTheme
+    {
+        get => FlightData.HudThemes.Current;
+        set
+        {
+            if (value == null || ReferenceEquals(value, FlightData.HudThemes.Current))
+                return;
+            FlightData.HudThemes.Current = value;
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>Set by the view from its size: wider than tall.</summary>
     [ObservableProperty]
     private bool _isLandscape;

@@ -7,6 +7,7 @@
              xmlns:mc="using:MissionPlanner.Mobile.Controls"
              xmlns:v="using:MissionPlanner.Mobile.Views"
              xmlns:l="using:MissionPlanner.App.Localization"
+             xmlns:fd="using:MissionPlanner.App.Core.ViewModels.FlightData"
              x:Class="MissionPlanner.Mobile.Views.LinkView"
              x:DataType="vm:MobileLinkViewModel">
   <ScrollViewer>
@@ -150,6 +151,16 @@
           </ListBox>
           <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
                      Text="{l:Tr 'Auto follows the phone; Portrait or Landscape keeps the screen one way.'}" />
+          <StackPanel Spacing="4">
+            <TextBlock Text="{l:Tr 'HUD theme'}" FontSize="14" />
+            <ComboBox ItemsSource="{Binding HudThemeChoices}" SelectedItem="{Binding HudTheme}" HorizontalAlignment="Stretch" FontSize="14">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="fd:HudTheme">
+                  <TextBlock Text="{l:TrBind {Binding Name}}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
           <StackPanel Spacing="4" IsVisible="{Binding CanFullScreen}">
             <CheckBox IsChecked="{Binding IsFullScreen}" Content="{l:Tr 'Full screen'}" FontSize="14" />
             <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
