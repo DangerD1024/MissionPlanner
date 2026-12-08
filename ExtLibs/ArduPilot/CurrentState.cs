@@ -188,6 +188,12 @@ namespace MissionPlanner
         private bool useLocation;
 
         /// <summary>
+        ///     Whether lat/lng are GPS_RAW_INT's (no usable GLOBAL_POSITION_INT yet or any more) rather
+        ///     than the autopilot's estimate. A method, so it stays out of the property lists.
+        /// </summary>
+        public bool PositionFromGpsRaw() => !useLocation;
+
+        /// <summary>
         ///     used for wind calc
         /// </summary>
         private double We_fgo;

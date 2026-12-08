@@ -323,6 +323,14 @@ public sealed class VehicleLayer(FlightMapModel model) : MapLayer
     private static readonly Geometry BoatDeck = Build("M0,-12 L5,-2 L-5,-2 Z");
     private static readonly Geometry QuadNose = Build("M0,-13 L6,-4 L-6,-4 Z");
 
+    // helicopter from above: cabin, tail boom with its fin, tail rotor; the main rotor is drawn over it
+    private static readonly Geometry HeliBody = Build(
+        "M0,-15 C6,-15 8,-9 8,-3 C8,4 5,8 2,9 L1.6,24 L5,26 L5,28 L-5,28 L-5,26 L-1.6,24 L-2,9 C-5,8 -8,4 -8,-3 C-8,-9 -6,-15 0,-15 Z");
+    private static readonly Geometry HeliCanopy = Build("M0,-12 C4,-12 5.5,-8 5,-5 L-5,-5 C-5.5,-8 -4,-12 0,-12 Z");
+    private static readonly IPen BladePen = new Pen(Brushes.White, 2.6, lineCap: PenLineCap.Round);
+    private static readonly IPen BladeShadow = new Pen(new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), 3.5, lineCap: PenLineCap.Round);
+    private static readonly IPen TailRotorPen = new Pen(Brushes.White, 1.8, lineCap: PenLineCap.Round);
+
     public override void Render(DrawingContext ctx, MapViewport vp)
     {
         var m = model;
@@ -404,6 +412,29 @@ public sealed class VehicleLayer(FlightMapModel model) : MapLayer
                 if (!shadow)
                     ctx.DrawGeometry(Brushes.White, null, BoatDeck);
                 break;
+            case VehicleIconKind.Helicopter:
+            {
+                // main rotor disc and two blades across it (the rotor hub sits over the cabin)
+                var hub = new Point(0, -2);
+                const double blade = 22;
+                var (d1, d2) = (new Point(blade * 0.7071, -blade * 0.7071), new Point(blade * 0.7071, blade * 0.7071));
+                if (shadow)
+                {
+                    ctx.DrawGeometry(fill, null, HeliBody);
+                    ctx.DrawLine(BladeShadow, hub - d1, hub + d1);
+                    ctx.DrawLine(BladeShadow, hub - d2, hub + d2);
+                    break;
+                }
+
+                ctx.DrawEllipse(RotorFill, null, hub, blade, blade);
+                ctx.DrawGeometry(fill, stroke, HeliBody);
+                ctx.DrawGeometry(Brushes.White, null, HeliCanopy);
+                ctx.DrawLine(TailRotorPen, new Point(-6, 22), new Point(-6, 30));
+                ctx.DrawLine(BladePen, hub - d1, hub + d1);
+                ctx.DrawLine(BladePen, hub - d2, hub + d2);
+                ctx.DrawEllipse(BodyFill, BodyStroke, hub, 2.6, 2.6);
+                break;
+            }
             default:
             {
                 // X frame: four arms, rotor discs, a body and a nose marker

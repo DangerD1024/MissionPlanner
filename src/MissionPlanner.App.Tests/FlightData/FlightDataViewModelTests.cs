@@ -214,6 +214,8 @@ public class FlightDataViewModelTests
         vm.Tick();
         Assert.IsFalse(vm.MapModel.HasPosition);
 
+        // a GPS position (with a fix: without one, and no estimate from the autopilot, it is no place)
+        cs.gpsstatus = 3;
         cs.lat = -35.0;
         cs.lng = 149.0;
         cs.yaw = 90;
@@ -247,6 +249,7 @@ public class FlightDataViewModelTests
         // no packets (a log played into CurrentState, a test): the reported position and velocity
         var vm = new FlightDataViewModel(FakeUi.Services(out _));
         var cs = vm.Services.Session.Cs;
+        cs.gpsstatus = 3;
         cs.lat = -35.0;
         cs.lng = 149.0;
         cs.vx = 10; // m/s north

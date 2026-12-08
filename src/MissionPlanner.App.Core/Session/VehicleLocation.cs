@@ -22,5 +22,15 @@ public static class VehicleLocation
     /// <summary>A 2D fix or better on either GPS.</summary>
     public static bool HasGpsFix(CurrentState cs) => cs.gpsstatus >= 2 || cs.gpsstatus2 >= 2;
 
-    public static bool IsKnown(CurrentState cs) => IsKnown(cs.lat, cs.lng, HasGpsFix(cs));
+    /// <summary>
+    /// The position CurrentState holds. While the autopilot's estimate (GLOBAL_POSITION_INT) is 0,0 it
+    /// takes GPS_RAW_INT's, which without a fix is whatever the receiver says: one seen wandered over
+    /// the Atlantic (29..42°N, 12..18°W) with 0 satellites while the vehicle flew in a room, drawing
+    /// a fan of track lines out to it.
+    /// </summary>
+    public static bool IsKnown(CurrentState cs)
+    {
+        var fix = HasGpsFix(cs);
+        return IsKnown(cs.lat, cs.lng, fix) && (fix || !cs.PositionFromGpsRaw());
+    }
 }
