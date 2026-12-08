@@ -203,6 +203,9 @@ public sealed record DrapeImage(byte[] Rgba, int Width, int Height, int Zoom, in
 {
     /// <summary>False while any requested tile is missing; the scene retries incomplete imagery.</summary>
     public bool Complete { get; init; } = true;
+
+    /// <summary>How many tiles of this zoom were fetched (the rest is older imagery or transparent).</summary>
+    public int LoadedTiles { get; init; } = int.MaxValue;
 }
 
 /// <summary>Stitches map tiles (the map's provider, through its cache) into one texture.</summary>
@@ -215,20 +218,7 @@ public static class Drape
         CancellationToken cancel, Func<GMapProvider, long, long, int, CancellationToken, Task<byte[]?>>? fetch = null,
         DrapeImage? fallback = null)
     {
-        fetch ??= MapTiles.GetTileAsync;
-        var (northLat, westLng) = frame.ToGeo(-half, half);
-        var (southLat, eastLng) = frame.ToGeo(half, -half);
-        int tx0, ty0, nx, ny;
-        while (true)
-        {
-            tx0 = (int)Math.Floor(Tiles.X(westLng, zoom));
-            ty0 = (int)Math.Floor(Tiles.Y(northLat, zoom));
-            nx = (int)Math.Floor(Tiles.X(eastLng, zoom)) - tx0 + 1;
-            ny = (int)Math.Floor(Tiles.Y(southLat, zoom)) - ty0 + 1;
-            if ((nx <= maxTiles && ny <= maxTiles) || zoom <= 1)
-                break;
-            zoom--;
-        }
+        (zoom, var tx0, var ty0, var nx, var ny) = Fit(frame, half, zoom, maxTiles);
 
         var w = nx * Tiles.Size;
         var h = ny * Tiles.Size;
@@ -275,10 +265,10 @@ public static class Drape
                 var (ci, cj) = (i, j);
                 jobs.Add(Task.Run(async () =>
                 {
-                    byte[]? bytes;
+                    byte[]? tile;
                     try
                     {
-                        bytes = await fetch(provider, tx0 + ci, ty0 + cj, zoom, cancel).ConfigureAwait(false);
+                        tile = await TileRgbaAsync(provider, tx0 + ci, ty0 + cj, zoom, fetch, cancel).ConfigureAwait(false);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
@@ -286,33 +276,124 @@ public static class Drape
                         return;
                     }
 
-                    if (bytes == null)
-                        return;
-                    ImageResult img;
-                    try
-                    {
-                        img = ImageResult.FromMemory(bytes, ColorComponents.RedGreenBlueAlpha);
-                    }
-                    catch (Exception)
-                    {
-                        return;
-                    }
-
-                    if (img.Width != Tiles.Size || img.Height != Tiles.Size)
+                    if (tile == null)
                         return;
                     lock (gate)
                     {
                         loaded++;
                         for (var y = 0; y < Tiles.Size; y++)
-                            Buffer.BlockCopy(img.Data, y * Tiles.Size * 4, rgba, ((cj * Tiles.Size + y) * w + ci * Tiles.Size) * 4, Tiles.Size * 4);
+                            Buffer.BlockCopy(tile, y * Tiles.Size * 4, rgba, ((cj * Tiles.Size + y) * w + ci * Tiles.Size) * 4, Tiles.Size * 4);
                     }
                 }, cancel));
             }
         }
 
         await Task.WhenAll(jobs).ConfigureAwait(false);
-        return loaded > 0 || reused ? new DrapeImage(rgba, w, h, zoom, tx0, ty0, nx, ny) { Complete = loaded == nx * ny } : null;
+        return loaded > 0 || reused
+            ? new DrapeImage(rgba, w, h, zoom, tx0, ty0, nx, ny) { Complete = loaded == nx * ny, LoadedTiles = loaded }
+            : null;
     }
+
+    /// <summary>
+    /// One tile as 256×256 RGBA, or null when it did not come. Without a test <paramref name="fetch"/>, the
+    /// provider's layers are stacked as the 2D map stacks them (a hybrid map such as Google's is a
+    /// satellite layer plus a transparent labels layer: the labels alone would leave the ground bare);
+    /// any missing layer makes the tile missing, so it is retried.
+    /// </summary>
+    private static async Task<byte[]?> TileRgbaAsync(GMapProvider provider, long x, long y, int zoom,
+        Func<GMapProvider, long, long, int, CancellationToken, Task<byte[]?>>? fetch, CancellationToken cancel)
+    {
+        IReadOnlyList<byte[]> layers;
+        if (fetch != null)
+        {
+            var bytes = await fetch(provider, x, y, zoom, cancel).ConfigureAwait(false);
+            if (bytes == null)
+                return null;
+            layers = [bytes];
+        }
+        else
+        {
+            var stack = await MapTiles.GetTileLayersAsync(provider, x, y, zoom, cancel).ConfigureAwait(false);
+            if (!stack.Complete || stack.Layers.Count == 0)
+                return null;
+            layers = stack.Layers;
+        }
+
+        byte[]? rgba = null;
+        foreach (var bytes in layers)
+        {
+            ImageResult img;
+            try
+            {
+                img = ImageResult.FromMemory(bytes, ColorComponents.RedGreenBlueAlpha);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+
+            if (img.Width != Tiles.Size || img.Height != Tiles.Size)
+                return null;
+            if (rgba == null)
+            {
+                rgba = img.Data;
+                continue;
+            }
+
+            Over(rgba, img.Data);
+        }
+
+        return rgba;
+    }
+
+    /// <summary>Draws <paramref name="top"/> over <paramref name="bottom"/> (straight alpha), in place.</summary>
+    internal static void Over(byte[] bottom, byte[] top)
+    {
+        for (var i = 0; i < bottom.Length; i += 4)
+        {
+            var a = top[i + 3];
+            if (a == 0)
+                continue;
+            if (a == 255)
+            {
+                bottom[i] = top[i];
+                bottom[i + 1] = top[i + 1];
+                bottom[i + 2] = top[i + 2];
+                bottom[i + 3] = 255;
+                continue;
+            }
+
+            var ba = bottom[i + 3] * (255 - a) / 255;
+            var oa = a + ba;
+            for (var c = 0; c < 3; c++)
+                bottom[i + c] = (byte)((top[i + c] * a + bottom[i + c] * ba) / oa);
+            bottom[i + 3] = (byte)oa;
+        }
+    }
+
+    /// <summary>
+    /// The zoom (at most <paramref name="zoom"/>) and tile rectangle covering ±<paramref name="half"/> m
+    /// around the frame's origin with at most <paramref name="maxTiles"/> tiles per side.
+    /// </summary>
+    public static (int Zoom, int TileX0, int TileY0, int TilesX, int TilesY) Fit(LocalFrame frame, double half, int zoom, int maxTiles)
+    {
+        var (northLat, westLng) = frame.ToGeo(-half, half);
+        var (southLat, eastLng) = frame.ToGeo(half, -half);
+        while (true)
+        {
+            var tx0 = (int)Math.Floor(Tiles.X(westLng, zoom));
+            var ty0 = (int)Math.Floor(Tiles.Y(northLat, zoom));
+            var nx = (int)Math.Floor(Tiles.X(eastLng, zoom)) - tx0 + 1;
+            var ny = (int)Math.Floor(Tiles.Y(southLat, zoom)) - ty0 + 1;
+            if ((nx <= maxTiles && ny <= maxTiles) || zoom <= 1)
+                return (zoom, tx0, ty0, nx, ny);
+            zoom--;
+        }
+    }
+
+    /// <summary>Ground size of one drape pixel at a latitude, metres.</summary>
+    public static double MetresPerPixel(double lat, int zoom) =>
+        2 * Math.PI * 6378137 * Math.Cos(lat * Math.PI / 180) / ((1L << zoom) * Tiles.Size);
 
     /// <summary>Texture coordinate of a point on the drape.</summary>
     public static (float U, float V) Uv(DrapeImage d, double lat, double lng) =>

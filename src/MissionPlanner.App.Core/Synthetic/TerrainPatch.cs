@@ -44,6 +44,9 @@ public sealed class TerrainPatch
     /// <summary>False if imagery was requested but some tiles failed, including a wholly missing drape.</summary>
     public bool ImageryComplete { get; private set; } = true;
 
+    /// <summary>The map provider the drape came from (null: none); a different map choice rebuilds the patch.</summary>
+    public GMapProvider? Provider { get; private set; }
+
     /// <summary>Whether real heights were found (false: a flat stand-in at the vehicle's ground level).</summary>
     public bool HasHeights { get; init; }
 
@@ -63,6 +66,7 @@ public sealed class TerrainPatch
         var drape = await drapeTask.ConfigureAwait(false);
         var patch = Build(frame, spec, grid, drape, fallbackHeight);
         patch.ImageryComplete = provider == null || drape is { Complete: true };
+        patch.Provider = provider;
         return patch;
     }
 

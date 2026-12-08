@@ -38,9 +38,25 @@ internal sealed unsafe class SceneRenderer : IDisposable
         uniform int u_hasTex;
         uniform int u_skipMissing;
         uniform vec3 u_eye;
+        // the sharpest imagery near the camera's target (DetailDrape): uv linear in east/north metres
+        uniform sampler2D u_detail;
+        uniform int u_hasDetail;
+        uniform vec3 u_detailOffset;
+        uniform vec4 u_detailUv; // u0, du/de, v0, dv/dn
         out vec4 o_color;
         void main() {
             vec4 imagery = u_hasTex == 1 ? texture(u_tex, v_uv) : vec4(0.0);
+            if (u_hasDetail == 1) {
+                vec2 en = vec2(v_world.x - u_detailOffset.x, u_detailOffset.z - v_world.z);
+                vec2 duv = vec2(u_detailUv.x + en.x * u_detailUv.y, u_detailUv.z + en.y * u_detailUv.w);
+                // sampled in uniform control flow (mipmap derivatives), faded out over its outer 8%
+                vec4 detail = texture(u_detail, duv);
+                vec2 edge = min(duv, 1.0 - duv);
+                float a = detail.a * smoothstep(0.0, 0.08, min(edge.x, edge.y));
+                float alpha = a + imagery.a * (1.0 - a);
+                vec3 rgb = detail.rgb * a + imagery.rgb * imagery.a * (1.0 - a);
+                imagery = vec4(alpha > 0.0 ? rgb / alpha : vec3(0.0), alpha);
+            }
             // A failed high-detail tile must not cover imagery already visible in the far patch.
             if (u_skipMissing == 1 && imagery.a < 0.99)
                 discard;
@@ -156,9 +172,14 @@ internal sealed unsafe class SceneRenderer : IDisposable
         if (gl.IsExtensionPresent("GL_EXT_texture_filter_anisotropic") || gl.IsExtensionPresent("GL_ARB_texture_filter_anisotropic"))
         {
             gl.GetFloat((GetPName)0x84FF, out var max); // MAX_TEXTURE_MAX_ANISOTROPY
-            _anisotropy = Math.Min(max, 8f);
+            _anisotropy = Math.Min(max, 16f);
         }
+
+        gl.GetInteger(GetPName.MaxTextureSize, out var maxSize);
+        MaxTextureSize = maxSize;
     }
+
+    private static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(SceneRenderer));
 
     private readonly float _anisotropy;
 
@@ -253,22 +274,79 @@ internal sealed unsafe class SceneRenderer : IDisposable
         _gl.BindVertexArray(0);
 
         if (patch.Drape is { } d)
-        {
-            g.Texture = _gl.GenTexture();
-            _gl.BindTexture(TextureTarget.Texture2D, g.Texture);
-            fixed (byte* p = d.Rgba)
-                _gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, (uint)d.Width, (uint)d.Height, 0, PixelFormat.Rgba, PixelType.UnsignedByte, p);
-            _gl.GenerateMipmap(TextureTarget.Texture2D);
-            _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
-            _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-            _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
-            _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
-            // ground seen at a shallow angle stays sharp (EXT_texture_filter_anisotropic, everywhere in practice)
-            if (_anisotropy > 1)
-                _gl.TexParameter(TextureTarget.Texture2D, (TextureParameterName)0x84FE, _anisotropy);
-        }
+            g.Texture = UploadDrape(d);
 
         return g;
+    }
+
+    /// <summary>The largest texture side the GPU takes (GL_MAX_TEXTURE_SIZE).</summary>
+    internal int MaxTextureSize { get; }
+
+    /// <summary>The anisotropic filtering applied to drapes (1: none).</summary>
+    internal float Anisotropy => Math.Max(1, _anisotropy);
+
+    /// <summary>
+    /// A drape as a mipmapped, trilinear, anisotropically filtered texture. A drape larger than the GPU
+    /// takes is uploaded at half size (and logged): blurrier, but drawn.
+    /// </summary>
+    private uint UploadDrape(DrapeImage d)
+    {
+        var texture = _gl.GenTexture();
+        _gl.BindTexture(TextureTarget.Texture2D, texture);
+        _gl.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
+        var (rgba, w, h) = (d.Rgba, d.Width, d.Height);
+        while (MaxTextureSize > 0 && (w > MaxTextureSize || h > MaxTextureSize))
+        {
+            Log.Warn($"3D drape {w}x{h} exceeds GL_MAX_TEXTURE_SIZE {MaxTextureSize}: halved");
+            (rgba, w, h) = Halve(rgba, w, h);
+        }
+
+        fixed (byte* p = rgba)
+            _gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, (uint)w, (uint)h, 0, PixelFormat.Rgba, PixelType.UnsignedByte, p);
+        _gl.GenerateMipmap(TextureTarget.Texture2D);
+        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
+        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+        // ground seen at a shallow angle stays sharp (EXT_texture_filter_anisotropic, everywhere in practice)
+        if (_anisotropy > 1)
+            _gl.TexParameter(TextureTarget.Texture2D, (TextureParameterName)0x84FE, _anisotropy);
+        return texture;
+    }
+
+    private static (byte[] Rgba, int W, int H) Halve(byte[] src, int w, int h)
+    {
+        var (hw, hh) = (Math.Max(1, w / 2), Math.Max(1, h / 2));
+        var dst = new byte[hw * hh * 4];
+        for (var y = 0; y < hh; y++)
+        {
+            for (var x = 0; x < hw; x++)
+            {
+                for (var c = 0; c < 4; c++)
+                {
+                    var s = src[((2 * y) * w + 2 * x) * 4 + c] + src[((2 * y) * w + Math.Min(2 * x + 1, w - 1)) * 4 + c] +
+                            src[(Math.Min(2 * y + 1, h - 1) * w + 2 * x) * 4 + c] + src[(Math.Min(2 * y + 1, h - 1) * w + Math.Min(2 * x + 1, w - 1)) * 4 + c];
+                    dst[(y * hw + x) * 4 + c] = (byte)(s / 4);
+                }
+            }
+        }
+
+        return (dst, hw, hh);
+    }
+
+    /// <summary>The detail imagery on the GPU.</summary>
+    public sealed class GpuDetail
+    {
+        public required DetailDrape Drape { get; init; }
+        public uint Texture;
+    }
+
+    public GpuDetail Upload(DetailDrape drape) => new() { Drape = drape, Texture = UploadDrape(drape.Image) };
+
+    public void Free(GpuDetail? g)
+    {
+        if (g is { Texture: not 0 })
+            _gl.DeleteTexture(g.Texture);
     }
 
     public void Free(GpuPatch? g)
@@ -297,8 +375,9 @@ internal sealed unsafe class SceneRenderer : IDisposable
     /// Returns the number of building triangles drawn.
     /// </summary>
     /// <param name="afterTerrain">Draws more of the world (streamed Cesium 3D tiles) after the terrain, before the vehicle.</param>
+    /// <param name="detail">The sharpest imagery near the camera's target and its frame's offset, laid over every patch.</param>
     public int Draw(in FrameSetup f, IEnumerable<(GpuPatch Patch, Vector3 Offset)> patches, int width, int height,
-        in BuildingDraw buildings = default, Action<FrameSetup>? afterTerrain = null)
+        in BuildingDraw buildings = default, Action<FrameSetup>? afterTerrain = null, (GpuDetail Detail, Vector3 Offset)? detail = null)
     {
         _gl.Viewport(0, 0, (uint)width, (uint)height);
         _gl.Disable(EnableCap.CullFace);
@@ -326,6 +405,18 @@ internal sealed unsafe class SceneRenderer : IDisposable
         SetMatrix(_terrainProgram, "u_vp", vp);
         SetVec3(_terrainProgram, "u_eye", f.Eye);
         _gl.Uniform1(_gl.GetUniformLocation(_terrainProgram, "u_tex"), 0);
+        _gl.Uniform1(_gl.GetUniformLocation(_terrainProgram, "u_detail"), 1);
+        var hasDetail = detail is { Detail.Texture: not 0 };
+        _gl.Uniform1(_gl.GetUniformLocation(_terrainProgram, "u_hasDetail"), hasDetail ? 1 : 0);
+        if (hasDetail)
+        {
+            var (gd, at) = detail!.Value;
+            SetVec3(_terrainProgram, "u_detailOffset", at);
+            _gl.Uniform4(_gl.GetUniformLocation(_terrainProgram, "u_detailUv"), gd.Drape.U0, gd.Drape.DuDe, gd.Drape.V0, gd.Drape.DvDn);
+            _gl.ActiveTexture(TextureUnit.Texture1);
+            _gl.BindTexture(TextureTarget.Texture2D, gd.Texture);
+        }
+
         var list = patches.OrderBy(p => p.Patch.Patch.Spec.Half).ToArray();
         var first = true;
         foreach (var (p, offset) in list)
@@ -342,6 +433,13 @@ internal sealed unsafe class SceneRenderer : IDisposable
             _gl.BindVertexArray(p.Vao);
             _gl.DrawElements(PrimitiveType.Triangles, p.IndexCount, DrawElementsType.UnsignedInt, (void*)0);
             first = false;
+        }
+
+        if (hasDetail)
+        {
+            _gl.ActiveTexture(TextureUnit.Texture1);
+            _gl.BindTexture(TextureTarget.Texture2D, 0);
+            _gl.ActiveTexture(TextureUnit.Texture0);
         }
 
         _gl.Disable(EnableCap.StencilTest);
