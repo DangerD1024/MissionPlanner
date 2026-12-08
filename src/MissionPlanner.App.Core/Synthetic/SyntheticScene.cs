@@ -147,9 +147,15 @@ public sealed class SyntheticScene
 
     public static SyntheticScene For(AppServices services) =>
         Instances.GetValue(services, _ => new SyntheticScene(new TerrainSource(
-            Path.Combine(MissionPlanner.Utilities.Settings.GetDataDirectory(), "terrain-rgb"))));
+            Path.Combine(MissionPlanner.Utilities.Settings.GetDataDirectory(), "terrain-rgb")))
+        {
+            Atmosphere = new SceneAtmosphere(new OpenMeteoWeather(Path.Combine(MissionPlanner.Utilities.Settings.GetDataDirectory(), "weather"))),
+        });
 
     public TerrainSource Terrain { get; }
+
+    /// <summary>Time of day, sun, sky, clouds and weather (off until the app loads its settings: fixed daylight).</summary>
+    public SceneAtmosphere Atmosphere { get; init; } = new();
 
     private double _drawDistance = DefaultDrawDistance;
 
@@ -365,6 +371,7 @@ public sealed class SyntheticScene
         var drawDistance = (float)DrawDistance;
         var clipDistance = drawDistance * 3;
         var fogRange = drawDistance * 1.125f;
+        var environment = Atmosphere.Evaluate(p.Lat, p.Lng, p.GroundGuessMsl, now);
 
         var patches = new List<(SceneRenderer.GpuPatch, Vector3)>();
         foreach (var g in new[] { _far, _near })
@@ -399,7 +406,7 @@ public sealed class SyntheticScene
                 setup = new SceneRenderer.FrameSetup(
                     SceneCamera.FirstPerson(eye, p.Roll, p.Pitch, p.Yaw, tilt),
                     SceneCamera.Projection(vfov, (float)w / h, 1f, clipDistance, view.CentreDownFraction),
-                    eye, fogRange, null, Matrix4x4.Identity);
+                    eye, fogRange, null, Matrix4x4.Identity, environment);
             }
             else
             {
@@ -423,7 +430,7 @@ public sealed class SyntheticScene
                 setup = new SceneRenderer.FrameSetup(
                     Matrix4x4.CreateLookAt(cam, vehicle, Vector3.UnitY),
                     SceneCamera.Projection(60 * MathF.PI / 180, (float)w / h, 0.3f, clipDistance),
-                    cam, fogRange, p.Shape, model);
+                    cam, fogRange, p.Shape, model, environment);
             }
 
             view.Target.Bind();

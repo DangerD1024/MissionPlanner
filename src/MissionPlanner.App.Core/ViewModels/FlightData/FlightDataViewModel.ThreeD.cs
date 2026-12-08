@@ -46,9 +46,12 @@ public sealed partial class FlightDataViewModel
     [RelayCommand]
     private void ShowMapView(MapViewMode mode) => MapView = mode;
 
-    private void InitThreeD() =>
+    private void InitThreeD()
+    {
         // the satellite imagery comes through the map's own provider and tile cache
         Scene.Imagery = () => SelectedMapProvider.Provider;
+        InitAtmosphere();
+    }
 
     /// <summary>Hands the newest telemetry to the 3D scene while any 3D view is open.</summary>
     private void FeedScene(Session.VehicleSession s, CurrentState cs)
@@ -57,6 +60,7 @@ public sealed partial class FlightDataViewModel
         if (!scene.IsActive)
             return;
         RequestFastAttitude(s);
+        FeedAtmosphere(s, cs);
         var hasPosition = s.IsConnected && Session.VehicleLocation.IsKnown(cs);
         var shape = s.Vehicle.aptype switch
         {

@@ -38,7 +38,11 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
         _servoFrom = (decimal)_originalServoFrom;
         _servoTo = (decimal)_originalServoTo;
         _servoReverse = _originalServoReverse = owner.TiltServoReverse;
+        Atmosphere = new AtmosphereSettingsViewModel(Synthetic.SyntheticScene.For(owner.Services).Atmosphere, owner.Store);
     }
+
+    /// <summary>Time of day, sky, clouds and weather (applied live).</summary>
+    public AtmosphereSettingsViewModel Atmosphere { get; }
 
     /// <summary>Servo outputs the tilt can follow (1–16).</summary>
     public IReadOnlyList<int> ServoNumbers { get; } = Enumerable.Range(1, HudVideoViewModel.MaxTiltServo).ToArray();
@@ -116,7 +120,11 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
 
     partial void OnServoReverseChanged(bool value) => Apply();
 
-    public override void Tick() => UpdateServoNow();
+    public override void Tick()
+    {
+        UpdateServoNow();
+        Atmosphere.Tick();
+    }
 
     private void UpdateServoNow()
     {
@@ -212,6 +220,7 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
         ServoReverse = false;
         DrawDistanceKm = Synthetic.SyntheticScene.DefaultDrawDistance / 1000;
         HighresKm = Synthetic.SyntheticScene.DefaultHighres / 1000;
+        Atmosphere.Reset();
     }
 
     [RelayCommand]
@@ -230,6 +239,7 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
             ServoRate = ConfigScreens.PlannerSettings.Choice(rate);
         _owner.DrawDistanceKm = _originalDrawDistance;
         _owner.HighresKm = _originalHighres;
+        Atmosphere.Revert();
         CloseRequested?.Invoke(this, false);
     }
 }

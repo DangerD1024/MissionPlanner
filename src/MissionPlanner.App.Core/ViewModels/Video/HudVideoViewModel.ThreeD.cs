@@ -310,6 +310,9 @@ public sealed partial class HudVideoViewModel
         }
     }
 
+    /// <summary>Where the 3D settings are kept (also the time / sky / weather ones).</summary>
+    internal IVideoSettingsStore Store => _store;
+
     /// <summary>Opens the 3D view settings (applied live).</summary>
     public Task OpenCameraSettingsAsync() => Services.Windows.ShowDialogAsync(new FpvCameraViewModel(this), 640, 760);
 

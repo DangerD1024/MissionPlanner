@@ -2203,3 +2203,20 @@ Zoom to vehicle	zh-Hans zh-TW it-IT ja-JP id-ID ar pt tr
 • all initial setup is done (calibrations, frame settings, motor tests);	zh-Hans zh-TW it-IT ja-JP id-ID ko-KR ar pt tr
 • battery voltage monitoring is set and working.	zh-Hans zh-TW it-IT ja-JP id-ID ko-KR ar pt tr
 ◀ All tools	zh-Hans zh-TW it-IT ja-JP id-ID ko-KR ar pt tr
+Time, sky and weather	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Use the real time (vehicle GPS, the log being played, else this computer)	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Date	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Time of day	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Night lighting (darker ground at night, never too dark to see)	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Stars at night	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Clouds	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Weather	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Cloud cover	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Cloud base (above home)	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Visibility	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Precipitation	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Snow instead of rain	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Wind speed	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Wind from	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Live weather: current conditions near the vehicle from Open-Meteo (open-meteo.com), refreshed every 15 minutes or after 20 km. Only the position rounded to about 11 km is sent. Open-Meteo is free for non-commercial use only.	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr
+Show time and weather in the corner of the 3D map view	zh-Hans zh-TW ru-RU fr pl it-IT es-ES de-DE ja-JP id-ID ko-KR ar pt tr

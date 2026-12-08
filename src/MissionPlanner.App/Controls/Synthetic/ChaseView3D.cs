@@ -146,6 +146,24 @@ public sealed class ChaseView3D : Control
         if (message != null)
             DrawLabel(ctx, message, new Point(14, 14), 13);
         DrawLabel(ctx, L.Tr("Drag to orbit · wheel to zoom · double-click: follow behind the vehicle"), new Point(10, Bounds.Height - 30), 11);
+        DrawReadout(ctx);
+    }
+
+    /// <summary>Time, sun and weather in the top right corner (3D settings › Time, sky and weather).</summary>
+    private void DrawReadout(DrawingContext ctx)
+    {
+        if (Scene?.Atmosphere is not { Enabled: true, Settings.Readout: true } atmosphere || _bitmap == null)
+            return;
+        var text = atmosphere.Readout();
+        if (text.Length == 0)
+            return;
+        var t = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face, 11, Brushes.White)
+        {
+            MaxTextWidth = Math.Max(120, Bounds.Width - 40),
+        };
+        var at = new Point(Math.Max(10, Bounds.Width - t.Width - 14), 14);
+        ctx.FillRectangle(HintBg, new Rect(at.X - 6, at.Y - 3, t.Width + 12, t.Height + 6), 4);
+        ctx.DrawText(t, at);
     }
 
     private static void DrawLabel(DrawingContext ctx, string text, Point at, double size)
