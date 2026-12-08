@@ -145,7 +145,8 @@ public sealed partial class ParamToggleViewModel : ObservableObject
             return;
 
         var value = on ? _on : _off;
-        if (ConfirmWrites && !await _services.Dialogs.ConfirmAsync(Label,
+        // and SETTINGS > Ask before writing parameters
+        if (ConfirmWrites && ConfigScreens.ParamWriteFlow.ConfirmWrites && !await _services.Dialogs.ConfirmAsync(Label,
                 $"{Label}: set {name} to {ParamFormat.Value(value)}?", "Write"))
         {
             Refresh();
@@ -242,7 +243,9 @@ public sealed partial class ParamChoiceViewModel : ObservableObject
 
     private async Task WriteAsync(ParamOption option)
     {
-        if (!await _services.Dialogs.ConfirmAsync(Label, L.Format("Set {0} to {1} ({2})?", Name, ParamFormat.Value(option.Value), option.Label), "Write"))
+        // SETTINGS > Ask before writing parameters
+        if (ConfigScreens.ParamWriteFlow.ConfirmWrites &&
+            !await _services.Dialogs.ConfirmAsync(Label, L.Format("Set {0} to {1} ({2})?", Name, ParamFormat.Value(option.Value), option.Label), "Write"))
         {
             Refresh();
             return;

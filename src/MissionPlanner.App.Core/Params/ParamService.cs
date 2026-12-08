@@ -34,7 +34,11 @@ public sealed partial class ParamService : ObservableObject
             if (state == LinkState.Connected)
                 services.Dispatcher.Post(() => _ = LoadMetadataAsync());
             else if (state == LinkState.Disconnected)
+            {
+                // a download still running for the closed link stops at once
+                Volatile.Read(ref _downloadCancel)?.Cancel();
                 services.Dispatcher.Post(OnParamsReplaced);
+            }
         };
     }
 
@@ -48,6 +52,25 @@ public sealed partial class ParamService : ObservableObject
 
     [ObservableProperty]
     private bool _metadataLoaded;
+
+    /// <summary>
+    /// The parameter list is being downloaded (after a connect, F5, a refresh). The link and the screens stay
+    /// usable meanwhile; the pages that need parameters appear and fill in when it ends (<see cref="ParamsChanged"/>).
+    /// </summary>
+    [ObservableProperty]
+    private bool _isDownloading;
+
+    /// <summary>Percent of the running download, -1 while unknown (asking for MAVFTP, waiting for the first value).</summary>
+    [ObservableProperty]
+    private int _downloadPercent = -1;
+
+    /// <summary>The library's line for the running download ("Getting Param MAVFTP 1-1 : ...").</summary>
+    [ObservableProperty]
+    private string _downloadStatus = "";
+
+    private CancellationTokenSource? _downloadCancel;
+    private int _downloadId;
+    private int _downloadEnded;
 
     /// <summary>
     /// How many parameters the vehicle has given. Asked several times a second (which pages are available):
@@ -177,22 +200,67 @@ public sealed partial class ParamService : ObservableObject
         return new ParamWriteResult(ordered.Count - failed.Count, failed, reboot);
     }
 
-    /// <summary>Downloads the full list again (MAVFTP when available).</summary>
+    /// <summary>
+    /// Downloads the full list again (MAVFTP when available) off the UI thread. <see cref="IsDownloading"/>,
+    /// <see cref="DownloadPercent"/> and <see cref="DownloadStatus"/> follow it; a disconnect or a newer
+    /// refresh stops it (the list then stays as it was).
+    /// </summary>
     public async Task RefreshAsync(IProgress<OperationProgress>? progress = null)
     {
+        var id = Interlocked.Increment(ref _downloadId);
+        var cancel = new CancellationTokenSource();
+        Interlocked.Exchange(ref _downloadCancel, cancel)?.Cancel();
+        var shown = new DownloadProgress(this, id, progress);
+        shown.Report(new OperationProgress(-1, "Getting parameters…"));
         await _writeGate.WaitAsync().ConfigureAwait(false);
         try
         {
             var v = Session.Vehicle;
-            progress?.Report(new OperationProgress(-1, "Getting parameters…"));
-            await Task.Run(() => Session.Mav.getParamListMavftp(v.sysid, v.compid)).ConfigureAwait(false);
+            if (!cancel.IsCancellationRequested)
+            {
+                // the library reports its MAVFTP / PARAM_VALUE progress and looks for a cancel through this reporter
+                var reporter = new Links.BackgroundProgressReporter(shown, cancel.Token);
+                await Task.Run(() =>
+                {
+                    Session.Mav.frmProgressReporter = reporter;
+                    Session.Mav.getParamListMavftp(v.sysid, v.compid);
+                }).ConfigureAwait(false);
+            }
         }
         finally
         {
             _writeGate.Release();
+            Volatile.Write(ref _downloadEnded, id);
+            Interlocked.CompareExchange(ref _downloadCancel, null, cancel);
+            _services.Dispatcher.Post(() =>
+            {
+                if (id != Volatile.Read(ref _downloadId))
+                    return; // a newer download runs and shows itself
+                IsDownloading = false;
+                DownloadPercent = -1;
+                DownloadStatus = "";
+            });
         }
 
         _services.Dispatcher.Post(OnParamsReplaced);
+    }
+
+    /// <summary>Passes a download's progress on, and shows it in <see cref="IsDownloading"/> and the rest while it is the current one.</summary>
+    private sealed class DownloadProgress(ParamService owner, int id, IProgress<OperationProgress>? inner) : IProgress<OperationProgress>
+    {
+        public void Report(OperationProgress value)
+        {
+            inner?.Report(value);
+            owner._services.Dispatcher.Post(() =>
+            {
+                if (id != Volatile.Read(ref owner._downloadId) || id == Volatile.Read(ref owner._downloadEnded))
+                    return; // replaced, or a late report after the end
+                owner.IsDownloading = true;
+                owner.DownloadPercent = value.Percent;
+                if (!string.IsNullOrEmpty(value.Status))
+                    owner.DownloadStatus = value.Status;
+            });
+        }
     }
 
     /// <summary>Saves the current values to the vehicle's flash (normally automatic).</summary>

@@ -24,12 +24,35 @@
     <KeyBinding Gesture="Ctrl+G" Command="{Binding OutputsHotkeyCommand}" />
     <KeyBinding Gesture="Ctrl+X" Command="{Binding MapCacheHotkeyCommand}" />
     <KeyBinding Gesture="Ctrl+J" Command="{Binding DeviceOpHotkeyCommand}" />
+    <KeyBinding Gesture="Ctrl+M" Command="{Binding ToggleMenuCommand}" />
   </Window.KeyBindings>
 
-  <Grid RowDefinitions="72,Auto,*,Auto">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+    <!-- the top menu hidden (right-click the bar, or Ctrl+M): Mission Planner's thin "Menu" strip brings it back -->
+    <Button Grid.Row="0" Classes="menustrip" IsVisible="{Binding IsMenuHidden}" Command="{Binding ShowMenuCommand}"
+            ToolTip.Tip="{l:Tr 'Show the menu (Ctrl+M)'}">
+      <Panel>
+        <TextBlock Text="{l:Tr 'Menu'}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <!-- the link stays in view: connected or not, connecting / parameter progress, no data -->
+        <StackPanel x:DataType="vm:ConnectionViewModel" DataContext="{Binding Connection}" Orientation="Horizontal" Spacing="10"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0">
+          <TextBlock FontSize="11" Text="{Binding ProgressText}" IsVisible="{Binding ShowProgress}" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+          <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Danger}" Text="{Binding StaleText}" IsVisible="{Binding IsStale}" />
+          <TextBlock FontSize="11" Text="{l:Tr 'Connected'}" IsVisible="{Binding IsConnected}" />
+          <TextBlock FontSize="11" Text="{l:Tr 'Not connected'}" IsVisible="{Binding CanEditLink}" />
+        </StackPanel>
+      </Panel>
+    </Button>
 
     <!-- top bar -->
-    <Border Grid.Row="0" Background="{DynamicResource Bg0}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+    <Border Grid.Row="0" Height="72" Background="{DynamicResource Bg0}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1"
+            IsVisible="{Binding !IsMenuHidden}">
+      <Border.ContextMenu>
+        <ContextMenu>
+          <MenuItem Header="{l:Tr 'Hide menu'}" Command="{Binding HideMenuCommand}" InputGesture="Ctrl+M" />
+        </ContextMenu>
+      </Border.ContextMenu>
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="8,0">
 
         <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
@@ -140,7 +163,7 @@
                      Foreground="{DynamicResource Danger}" Text="{Binding StaleText}" IsVisible="{Binding IsStale}"
                      ToolTip.Tip="{l:Tr 'Nothing is arriving from the vehicle. The link is kept and resumes by itself when data returns (TCP is reopened automatically); press Disconnect to stop trying.'}" />
           <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Margin="2,8,0,0" FontSize="11" Classes="muted"
-                     Text="{Binding ProgressText}" IsVisible="{Binding IsBusy}" TextTrimming="CharacterEllipsis" MaxWidth="390" />
+                     Text="{Binding ProgressText}" IsVisible="{Binding ShowProgress}" TextTrimming="CharacterEllipsis" MaxWidth="390" />
           <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="10" Margin="0,6,0,0"
                       IsVisible="{Binding ShowAutoConnect}">
             <CheckBox IsChecked="{Binding AutoConnect}" MinHeight="24" FontSize="12" Content="{l:Tr 'Auto-connect'}"
@@ -177,7 +200,7 @@
 
     <!-- connect progress -->
     <ProgressBar Grid.Row="1" x:DataType="vm:ConnectionViewModel" DataContext="{Binding Connection}"
-                 Height="3" MinHeight="3" CornerRadius="0" IsVisible="{Binding IsBusy}"
+                 Height="3" MinHeight="3" CornerRadius="0" IsVisible="{Binding ShowProgress}"
                  Minimum="0" Maximum="100" Value="{Binding ProgressValue}" IsIndeterminate="{Binding !HasProgress}"
                  Foreground="{DynamicResource Accent}" Background="Transparent" />
 
@@ -228,6 +251,22 @@
   </Grid>
 
   <Window.Styles>
+    <Style Selector="Button.menustrip">
+      <Setter Property="Height" Value="18" />
+      <Setter Property="MinHeight" Value="18" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentText}" />
+    </Style>
+    <Style Selector="Button.menustrip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentText}" />
+    </Style>
     <Style Selector="Border.apptoast">
       <Setter Property="Background" Value="{DynamicResource Overlay}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />

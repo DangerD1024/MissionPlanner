@@ -7,16 +7,19 @@ ArduPilot, Utilities, GMap.NET.Core, Maps); only the UI layer is new. The WinFor
 
 ## Screens
 
-Mission Planner's layout, flattened: top navigation with the port/baud/vehicle/connect controls,
-left menus on SETUP and CONFIG (pages appear only when they apply to the connected vehicle).
+Mission Planner's layout, flattened: top navigation with the port/baud/vehicle/connect controls
+(right-click › Hide menu or Ctrl+M folds it into a thin "Menu" strip that keeps the link's state, for more map),
+left menus on SETUP and CONFIG (pages appear only when they apply to the connected vehicle). Connect returns as
+soon as the vehicle answers; the parameters download in the background (progress under the port box) and the
+pages that need them appear when they arrive.
 
 | Screen | Contents |
 |---|---|
 | DATA | HUD with video (right-click: RTSP, UDP H.264/H.265, MPEG-TS, MJPEG or a GStreamer pipeline); tabs Quick (6 configurable values), PreFlight, Gauges, Servo/Relay, Aux Function, Payload, Transponder, Actions (mode, arm/disarm, Auto/Loiter/RTL, set WP, change alt/speed, Do Action, Speech: announcements with a downloaded neural voice or the system voice), Messages, Status, Telemetry Logs (tlog playback), DataFlash Logs (download window, log browser with graphs and GPS track); map with vehicle, track, mission/fence/rally, heading lines, Fly To Here, Set Home Here; live tuning graph |
 | PLAN | Mission / fence / rally editor: map editing (click, drag, insert, polygon tools), waypoint grid with per-command headers from `mavcmd.xml`, home, file load/save (QGC WPL), read/write to the vehicle, Survey (Grid) dialog |
-| SETUP | Install Firmware (manifest, board detection, bootloader upload; STM32 DFU flashing of the bootloader + firmware .hex with the bundled dfu-util for boards running iNav, Betaflight or nothing), Frame Type, Accel / Compass / Radio calibration (optional QGroundControl-style channel mapping), Servo Output (with a Motor layout tab: frame type, motor order wizard, motor direction, reversed-direction switch), Serial Ports, ESC Calibration, Flight Modes, FailSafe, Battery Monitor, Motor Test, Rangefinder, Airspeed, Optical Flow, OSD, Mount, Parachute, CompassMot, ADSB, HW ID, Initial Parameters, RTK/GPS Inject, Joystick, SiK Radio, DroneCAN, Terminal |
+| SETUP | Install Firmware (manifest, board detection, bootloader upload; STM32 DFU flashing of the bootloader + firmware .hex with the bundled dfu-util for boards running iNav, Betaflight or nothing), Frame Type, Accel / Compass / Radio calibration (optional QGroundControl-style channel mapping), Servo Output (trim sliders between each output's min and max; a Motor layout tab: frame type, motor order wizard, motor direction, reversed-direction switch), Serial Ports, ESC Calibration, Flight Modes, FailSafe, Battery Monitor, Motor Test, Rangefinder, Airspeed, Optical Flow, OSD, Mount, Parachute, CompassMot, ADSB, HW ID, Initial Parameters, RTK/GPS Inject, Joystick, SiK Radio, DroneCAN, Terminal |
 | CONFIG | Basic / Extended Tuning (Mission Planner layouts per vehicle), Standard / Advanced Params, Full Parameter List (value lists, bitmask editor, compare, file load/save, reboot), Full Parameter Tree, User Params, MAVFtp browser, MAVLink Inspector |
-| SETTINGS | App Settings: theme (Dark, Mission Planner, Light, High Contrast, Midnight), speech, map, connection (GCS ID, serial resets, load waypoints on connect), logs, parameter docs, telemetry rates, units |
+| SETTINGS | App Settings: theme (Dark, Mission Planner, Light, High Contrast, Midnight), speech, map, connection (GCS ID, serial resets, load waypoints on connect, ask before writing parameters), logs, parameter docs, telemetry rates, units |
 | HELP | Version, check for updates (also at startup: a banner offers the new installer, downloads it and starts it), data and log folders, Discuss forum thread, documentation, bug reports; on Linux: Allow USB access (serial group, DFU and ModemManager udev rules, through the password prompt) and Add to applications menu |
 | SIMULATION | Download and run ArduPilot SITL (Plane, Copter, Rover, Heli) and connect to it |
 

@@ -4326,8 +4326,6 @@
     "Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer maps the file {0} (mmap); macOS has no /dev/shm, the temp folder is used instead.": "Fotogramas BGRA sin procesar, sin codificación ni red: alrededor de un fotograma de retardo. Un programa en este equipo asigna el archivo {0} (mmap); macOS no tiene /dev/shm, así que se usa la carpeta temporal.",
     "Raw BGRA frames, no encoding and no network: about one frame of delay. A program on this computer opens the memory mapping named \"mp-hud\" (OpenFileMapping) or maps the file {0}, which stays in memory.": "Fotogramas BGRA sin procesar, sin codificación ni red: alrededor de un fotograma de retardo. Un programa en este equipo abre la asignación de memoria llamada \"mp-hud\" (OpenFileMapping) o asigna el archivo {0}, que permanece en memoria.",
     "Don't ask again, just write": "No volver a preguntar, escribir directamente",
-    "Confirm parameter changes before writing": "Confirmar los cambios de parámetros antes de escribir",
-    "The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don't ask again in that question.": "La lista completa y el árbol de parámetros muestran los cambios y preguntan antes de escribir los parámetros. Se desactiva marcando «No volver a preguntar» en esa pregunta.",
     "Full screen": "Pantalla completa",
     "Hides the status and navigation bars; swipe in from the edge to show them.": "Oculta la barra de estado y la barra de navegación; desliza desde el borde para mostrarlas.",
     "Sharper enlarged imagery at deep zoom (more CPU)": "Imágenes ampliadas más nítidas con zoom profundo (más CPU)",
@@ -4343,7 +4341,13 @@
     "Lanczos (sharper, more CPU)": "Lanczos (más nítido, más CPU)",
     "Cubic (smooth, lightest)": "Cúbica (suave, la más ligera)",
     "Deep zoom imagery": "Imágenes con zoom profundo",
-    "Past the deepest level of the imagery the map enlarges the last tiles. FSR 1 follows edges and sharpens without halos; it runs on the CPU, once per tile.": "Más allá del nivel más detallado de las imágenes, el mapa amplía las últimas teselas. FSR 1 sigue los bordes y enfoca sin halos; funciona en la CPU, una vez por tesela."
+    "Past the deepest level of the imagery the map enlarges the last tiles. FSR 1 follows edges and sharpens without halos; it runs on the CPU, once per tile.": "Más allá del nivel más detallado de las imágenes, el mapa amplía las últimas teselas. FSR 1 sigue los bordes y enfoca sin halos; funciona en la CPU, una vez por tesela.",
+    "Ask before writing parameters": "Preguntar antes de escribir parámetros",
+    "The parameter pages list the changes and ask before writing them, and the setup pages ask before changing a setting. Off: written straight away. Warnings (out of range, large tuning changes) are still shown.": "Las páginas de parámetros muestran los cambios y preguntan antes de escribirlos, y las páginas de configuración preguntan antes de cambiar un ajuste. Desactivado: se escriben al momento. Las advertencias (fuera de rango, grandes cambios de ajuste) se siguen mostrando.",
+    "Could not get the parameters: {0}": "No se pudieron obtener los parámetros: {0}",
+    "Hide menu": "Ocultar menú",
+    "Show the menu (Ctrl+M)": "Mostrar el menú (Ctrl+M)",
+    "Trim: drag between the minimum and maximum; written when you let go": "Trim: arrastre entre el mínimo y el máximo; se escribe al soltar"
   },
   "strings": {
     "'H'": "Modo de Vuelo 1",
