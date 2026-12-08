@@ -32,6 +32,10 @@ public sealed class Hud : Control
         AvaloniaProperty.Register<Hud, string?>(nameof(VideoStatus));
 
     /// <summary>False draws only the picture behind the overlays (video / 3D, or sky and ground): a stream without OSD.</summary>
+    /// <summary>Data credit of the picture behind the HUD (the 3D view's map data), drawn bottom right; null for none.</summary>
+    public static readonly StyledProperty<string?> AttributionProperty =
+        AvaloniaProperty.Register<Hud, string?>(nameof(Attribution));
+
     public static readonly StyledProperty<bool> ShowOverlayProperty =
         AvaloniaProperty.Register<Hud, bool>(nameof(ShowOverlay), true);
 
@@ -41,7 +45,7 @@ public sealed class Hud : Control
 
     static Hud()
     {
-        AffectsRender<Hud>(ModelProperty, VideoFrameProperty, VideoAspectProperty, VideoStatusProperty, ShowOverlayProperty);
+        AffectsRender<Hud>(ModelProperty, VideoFrameProperty, VideoAspectProperty, VideoStatusProperty, ShowOverlayProperty, AttributionProperty);
         ClipToBoundsProperty.OverrideDefaultValue<Hud>(true);
     }
 
@@ -67,6 +71,13 @@ public sealed class Hud : Control
     {
         get => GetValue(VideoStatusProperty);
         set => SetValue(VideoStatusProperty, value);
+    }
+
+    /// <summary>Data credit of the picture (the 3D view's "© OpenStreetMap contributors"), drawn small at the bottom right.</summary>
+    public string? Attribution
+    {
+        get => GetValue(AttributionProperty);
+        set => SetValue(AttributionProperty, value);
     }
 
     public bool ShowOverlay
@@ -263,6 +274,8 @@ public sealed class Hud : Control
             // the picture alone: video / 3D, or the sky and ground following the attitude
             if (!hasVideo)
                 DrawHorizon(ctx, p, m, w, h, cx, cy, ppd, scale, Camera, sky: true, lines: false);
+            else
+                DrawAttribution(ctx, p, Attribution, w, h, scale);
             return;
         }
 
@@ -315,6 +328,8 @@ public sealed class Hud : Control
 
         _hotspots = hot;
         DrawVideoStatus(ctx, p, VideoStatus, w, scale);
+        if (hasVideo)
+            DrawAttribution(ctx, p, Attribution, w, h, scale);
         if (f.Edit)
             DrawEditFrames(ctx, p, layout, scale);
     }
@@ -362,6 +377,20 @@ public sealed class Hud : Control
 
         return true;
     }
+
+    /// <summary>The map data credit of the 3D picture (e.g. "© OpenStreetMap contributors"), small, bottom right.</summary>
+    private static void DrawAttribution(DrawingContext ctx, HudPalette p, string? text, double w, double h, double scale)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+        var t = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, p.Face, 9 * scale, Brushes.White);
+        var pad = 3 * scale;
+        var at = new Point(w - t.Width - 2 * pad, h - t.Height - pad);
+        ctx.FillRectangle(AttributionBg, new Rect(at.X - pad, at.Y - pad / 2, t.Width + 2 * pad, t.Height + pad), 2);
+        ctx.DrawText(t, at);
+    }
+
+    private static readonly IBrush AttributionBg = new SolidColorBrush(Color.FromArgb(140, 12, 15, 19));
 
     private static void DrawVideoStatus(DrawingContext ctx, HudPalette p, string? status, double w, double scale)
     {
