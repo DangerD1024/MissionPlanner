@@ -149,6 +149,72 @@
           <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
                      Text="{l:Tr 'Without a working token, or when the quota is used up or there is no connection, the view shows terrain only and says why.'}" />
         </StackPanel>
+
+        <!-- time of day, sun, sky, clouds and weather -->
+        <StackPanel Spacing="6" Margin="0,20,0,0" DataContext="{Binding Atmosphere}" x:DataType="vm:AtmosphereSettingsViewModel">
+          <TextBlock FontWeight="SemiBold" Text="{l:Tr 'Time, sky and weather'}" />
+          <CheckBox IsChecked="{Binding RealTime}"
+                    Content="{l:Tr 'Use the real time (vehicle GPS, the log being played, else this computer)'}" />
+          <StackPanel Spacing="6" IsVisible="{Binding ManualTime}">
+            <Grid ColumnDefinitions="180,*,Auto">
+              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Date'}" />
+              <DatePicker Grid.Column="1" SelectedDate="{Binding ManualDate}" />
+              <Button Grid.Column="2" Margin="8,0,0,0" Content="{l:Tr 'Now'}" Command="{Binding UseNowCommand}" />
+            </Grid>
+            <Grid ColumnDefinitions="180,*,90">
+              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Time of day'}" />
+              <Slider Grid.Column="1" Minimum="0" Maximum="1435" Value="{Binding TimeOfDay}" TickFrequency="5" IsSnapToTickEnabled="True" />
+              <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding TimeOfDayText}" />
+            </Grid>
+          </StackPanel>
+          <CheckBox IsChecked="{Binding NightLighting}"
+                    Content="{l:Tr 'Night lighting (darker ground at night, never too dark to see)'}" />
+          <CheckBox IsChecked="{Binding Stars}" Content="{l:Tr 'Stars at night'}" />
+          <Grid ColumnDefinitions="180,*">
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Clouds'}" />
+            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding CloudQualities}" SelectedItem="{Binding Clouds}" />
+          </Grid>
+          <Grid ColumnDefinitions="180,*">
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Weather'}" />
+            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding WeatherModes}" SelectedItem="{Binding Weather}" />
+          </Grid>
+          <StackPanel Spacing="6" IsVisible="{Binding IsManualWeather}">
+            <Grid ColumnDefinitions="180,*,90">
+              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Cloud cover'}" />
+              <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding CloudCover}" TickFrequency="5" IsSnapToTickEnabled="True" />
+              <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding CloudCoverText}" />
+            </Grid>
+            <Grid ColumnDefinitions="180,*,90">
+              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Cloud base (above home)'}" />
+              <Slider Grid.Column="1" Minimum="100" Maximum="5000" Value="{Binding CloudBase}" TickFrequency="50" IsSnapToTickEnabled="True" />
+              <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding CloudBaseText}" />
+            </Grid>
+            <Grid ColumnDefinitions="180,*,90">
+              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Visibility'}" />
+              <Slider Grid.Column="1" Minimum="0.5" Maximum="100" Value="{Binding VisibilityKm}" TickFrequency="0.5" IsSnapToTickEnabled="True" />
+              <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding VisibilityText}" />
+            </Grid>
+            <Grid ColumnDefinitions="180,*,90">
+              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Precipitation'}" />
+              <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Precipitation}" TickFrequency="5" IsSnapToTickEnabled="True" />
+              <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding PrecipitationText}" />
+            </Grid>
+            <CheckBox Margin="180,0,0,0" IsChecked="{Binding Snow}" Content="{l:Tr 'Snow instead of rain'}" />
+            <Grid ColumnDefinitions="180,*,90">
+              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Wind speed'}" />
+              <Slider Grid.Column="1" Minimum="0" Maximum="30" Value="{Binding WindSpeed}" TickFrequency="1" IsSnapToTickEnabled="True" />
+              <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding WindText}" />
+            </Grid>
+            <Grid ColumnDefinitions="180,*,90">
+              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Wind from'}" />
+              <Slider Grid.Column="1" Minimum="0" Maximum="355" Value="{Binding WindFrom}" TickFrequency="5" IsSnapToTickEnabled="True" />
+            </Grid>
+          </StackPanel>
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding IsLiveWeather}"
+                     Text="{l:Tr 'Live weather: current conditions near the vehicle from Open-Meteo (open-meteo.com), refreshed every 15 minutes or after 20 km. Only the position rounded to about 11 km is sent. Open-Meteo is free for non-commercial use only.'}" />
+          <CheckBox IsChecked="{Binding Readout}" Content="{l:Tr 'Show time and weather in the corner of the 3D map view'}" />
+          <TextBlock FontSize="12" TextWrapping="Wrap" Text="{Binding NowText}" />
+        </StackPanel>
       </StackPanel>
     </ScrollViewer>
 

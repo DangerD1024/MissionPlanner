@@ -159,7 +159,7 @@ internal sealed class CesiumLayer : IDisposable
     }
 
     /// <summary>Selects, loads and draws for one view, between the scene's terrain and the vehicle.</summary>
-    public void Draw(GL gl, in SceneRenderer.FrameSetup f, SceneFrame frame, int width, int height, Vector3 fog, Vector3 sun)
+    public void Draw(GL gl, SceneRenderer scene, in SceneRenderer.FrameSetup f, SceneFrame frame, int width, int height)
     {
         if (_config.CesiumToken is not { Length: > 0 })
         {
@@ -180,7 +180,7 @@ internal sealed class CesiumLayer : IDisposable
             return;
         }
 
-        _renderer ??= new GeoMeshRenderer(gl);
+        _renderer ??= new GeoMeshRenderer(gl, scene.Program);
         var vp = f.View * f.Projection;
         var view = new TileView(frame, new D3(f.Eye.X, f.Eye.Y, f.Eye.Z), new Frustum(vp), TileView.Factor(f.Projection, height), f.FogRange * 2.5);
         var drawList = new List<GeoMeshRenderer.GpuMesh>();
@@ -222,7 +222,7 @@ internal sealed class CesiumLayer : IDisposable
                 Status = null;
         }
 
-        _renderer.Draw(drawList, f, frame, fog, sun);
+        _renderer.Draw(drawList, f, frame);
         Evict();
 
         var attribution = string.Join(" · ", _ionAttributions);

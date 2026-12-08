@@ -314,6 +314,8 @@ public sealed partial class HudVideoViewModel
         }
     }
 
+    /// <summary>Where the 3D settings are kept (also the time / sky / weather ones).</summary>
+    internal IVideoSettingsStore Store => _store;
     /// <summary>What the 3D view draws: terrain only (the default), terrain with OpenStreetMap buildings, or Cesium.</summary>
     public ThreeDDataSource DataSource
     {

@@ -62,13 +62,13 @@ public sealed partial class SyntheticScene
         return _cesium;
     }
 
-    private void DrawCesium(GlContext gl, SceneRenderer.FrameSetup setup, VehiclePose p, int w, int h)
+    private void DrawCesium(GlContext gl, SceneRenderer renderer, SceneRenderer.FrameSetup setup, VehiclePose p, int w, int h)
     {
         if (_cesium == null)
             return;
         try
         {
-            _cesium.Draw(gl.Gl, setup, new SceneFrame(p.Lat, p.Lng, _geoid.N), w, h, SceneRenderer.FogColour, SceneRenderer.SunDirection);
+            _cesium.Draw(gl.Gl, renderer, setup, new SceneFrame(p.Lat, p.Lng, _geoid.N), w, h);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

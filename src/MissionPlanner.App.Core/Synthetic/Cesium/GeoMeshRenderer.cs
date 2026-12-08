@@ -5,7 +5,8 @@ namespace MissionPlanner.App.Core.Synthetic.Cesium;
 
 /// <summary>
 /// The GL side of streamed tiles (render thread): uploads <see cref="GeoMesh"/>es (vertex buffer, indices,
-/// mipmapped textures) and draws them placed by <see cref="SceneFrame.ModelMatrix"/>, with the scene's fog.
+/// mipmapped textures) and draws them placed by <see cref="SceneFrame.ModelMatrix"/>, lit and fogged through the
+/// scene's environment block like the terrain.
 /// Photogrammetry is drawn unlit (its light is in the pictures); terrain and buildings get the sun.
 /// </summary>
 internal sealed unsafe class GeoMeshRenderer : IDisposable
@@ -39,9 +40,6 @@ internal sealed unsafe class GeoMeshRenderer : IDisposable
         uniform int u_lit;
         uniform vec4 u_colour;
         uniform vec3 u_eye;
-        uniform vec3 u_fog;
-        uniform float u_fogRange;
-        uniform vec3 u_sun;
         out vec4 o_color;
         void main() {
             vec4 base = u_colour;
@@ -51,21 +49,23 @@ internal sealed unsafe class GeoMeshRenderer : IDisposable
                 base = vec4(0.82, 0.8, 0.76, 1.0); // untextured buildings: light stone
             if (base.a < 0.05)
                 discard;
-            vec3 c = base.rgb;
+            vec3 c;
             if (u_lit == 1) {
-                vec3 n = normalize(v_normal);
-                c *= 0.62 + 0.5 * max(dot(n, u_sun), 0.0);
+                // terrain and buildings: the scene's sun / moon and ambient light
+                c = envLit(base.rgb, v_normal);
+            } else {
+                // photogrammetry has daylight in its pictures: only dimmed as the light goes
+                vec3 light = env_ambient.rgb + env_lightColor.rgb * max(env_lightDir.y, 0.0);
+                c = base.rgb * clamp(dot(light, vec3(0.3333)) * 1.15, 0.12, 1.0);
             }
-            float d = length(v_world - u_eye) / u_fogRange;
-            float fog = clamp(1.0 - exp(-d * d * 2.2), 0.0, 1.0);
-            o_color = vec4(mix(c, u_fog, fog), 1.0);
+            o_color = vec4(envFog(c, length(v_world - u_eye)), 1.0);
         }
         """;
 
     private readonly GL _gl;
     private readonly uint _program;
     private readonly float _anisotropy;
-    private readonly int _uModel, _uVp, _uTex, _uHasTex, _uLit, _uColour, _uEye, _uFog, _uFogRange, _uSun;
+    private readonly int _uModel, _uVp, _uTex, _uHasTex, _uLit, _uColour, _uEye;
 
     public sealed class GpuMesh
     {
@@ -75,10 +75,11 @@ internal sealed unsafe class GeoMeshRenderer : IDisposable
         public long Bytes;
     }
 
-    public GeoMeshRenderer(GL gl)
+    /// <param name="program">Builds a program with the scene's environment block (sun, ambient, fog) bound: <see cref="SceneRenderer.Program"/>.</param>
+    public GeoMeshRenderer(GL gl, Func<string, string, uint> program)
     {
         _gl = gl;
-        _program = Program(Vs, Fs);
+        _program = program(Vs, Fs);
         _uModel = gl.GetUniformLocation(_program, "u_model");
         _uVp = gl.GetUniformLocation(_program, "u_vp");
         _uTex = gl.GetUniformLocation(_program, "u_tex");
@@ -86,9 +87,6 @@ internal sealed unsafe class GeoMeshRenderer : IDisposable
         _uLit = gl.GetUniformLocation(_program, "u_lit");
         _uColour = gl.GetUniformLocation(_program, "u_colour");
         _uEye = gl.GetUniformLocation(_program, "u_eye");
-        _uFog = gl.GetUniformLocation(_program, "u_fog");
-        _uFogRange = gl.GetUniformLocation(_program, "u_fogRange");
-        _uSun = gl.GetUniformLocation(_program, "u_sun");
         if (gl.IsExtensionPresent("GL_EXT_texture_filter_anisotropic") || gl.IsExtensionPresent("GL_ARB_texture_filter_anisotropic"))
         {
             gl.GetFloat((GetPName)0x84FF, out var max);
@@ -150,7 +148,7 @@ internal sealed unsafe class GeoMeshRenderer : IDisposable
     }
 
     /// <summary>Draws meshes into the bound framebuffer with depth testing (call between terrain and the vehicle).</summary>
-    public void Draw(IEnumerable<GpuMesh> meshes, in SceneRenderer.FrameSetup f, SceneFrame frame, Vector3 fog, Vector3 sun)
+    public void Draw(IEnumerable<GpuMesh> meshes, in SceneRenderer.FrameSetup f, SceneFrame frame)
     {
         var vp = f.View * f.Projection;
         _gl.Enable(EnableCap.DepthTest);
@@ -160,9 +158,6 @@ internal sealed unsafe class GeoMeshRenderer : IDisposable
         _gl.UseProgram(_program);
         _gl.UniformMatrix4(_uVp, 1, false, (float*)&vp);
         _gl.Uniform3(_uEye, f.Eye.X, f.Eye.Y, f.Eye.Z);
-        _gl.Uniform3(_uFog, fog.X, fog.Y, fog.Z);
-        _gl.Uniform3(_uSun, sun.X, sun.Y, sun.Z);
-        _gl.Uniform1(_uFogRange, f.FogRange);
         _gl.Uniform1(_uTex, 0);
         _gl.ActiveTexture(TextureUnit.Texture0);
         foreach (var g in meshes)
@@ -182,33 +177,6 @@ internal sealed unsafe class GeoMeshRenderer : IDisposable
         }
 
         _gl.BindVertexArray(0);
-    }
-
-    private uint Program(string vs, string fs)
-    {
-        uint Shader(ShaderType type, string src)
-        {
-            var s = _gl.CreateShader(type);
-            _gl.ShaderSource(s, src);
-            _gl.CompileShader(s);
-            _gl.GetShader(s, ShaderParameterName.CompileStatus, out var ok);
-            if (ok == 0)
-                throw new InvalidOperationException($"3D tiles {type}: " + _gl.GetShaderInfoLog(s));
-            return s;
-        }
-
-        var v = Shader(ShaderType.VertexShader, vs);
-        var f = Shader(ShaderType.FragmentShader, fs);
-        var p = _gl.CreateProgram();
-        _gl.AttachShader(p, v);
-        _gl.AttachShader(p, f);
-        _gl.LinkProgram(p);
-        _gl.GetProgram(p, ProgramPropertyARB.LinkStatus, out var linked);
-        if (linked == 0)
-            throw new InvalidOperationException("3D tiles shader link: " + _gl.GetProgramInfoLog(p));
-        _gl.DeleteShader(v);
-        _gl.DeleteShader(f);
-        return p;
     }
 
     public void Dispose() => _gl.DeleteProgram(_program);

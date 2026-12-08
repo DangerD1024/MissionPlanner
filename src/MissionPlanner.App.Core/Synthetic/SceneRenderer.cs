@@ -38,9 +38,6 @@ internal sealed unsafe class SceneRenderer : IDisposable
         uniform int u_hasTex;
         uniform int u_skipMissing;
         uniform vec3 u_eye;
-        uniform vec3 u_fog;
-        uniform float u_fogRange;
-        uniform vec3 u_sun;
         out vec4 o_color;
         void main() {
             vec4 imagery = u_hasTex == 1 ? texture(u_tex, v_uv) : vec4(0.0);
@@ -48,37 +45,8 @@ internal sealed unsafe class SceneRenderer : IDisposable
             if (u_skipMissing == 1 && imagery.a < 0.99)
                 discard;
             vec3 base = mix(vec3(0.43, 0.48, 0.33), imagery.rgb, imagery.a);
-            float light = 0.72 + 0.4 * max(dot(normalize(v_normal), u_sun), 0.0);
-            float d = length(v_world - u_eye) / u_fogRange;
-            float fog = clamp(1.0 - exp(-d * d * 2.2), 0.0, 1.0);
-            o_color = vec4(mix(base * light, u_fog, fog), 1.0);
-        }
-        """;
-
-    private const string SkyVs = """
-        #version 330 core
-        out vec2 v_ndc;
-        void main() {
-            vec2 p[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
-            v_ndc = p[gl_VertexID];
-            gl_Position = vec4(p[gl_VertexID], 0.0, 1.0);
-        }
-        """;
-
-    private const string SkyFs = """
-        #version 330 core
-        in vec2 v_ndc;
-        uniform mat4 u_invVp;
-        uniform vec3 u_fog;
-        out vec4 o_color;
-        void main() {
-            vec4 a = u_invVp * vec4(v_ndc, -1.0, 1.0);
-            vec4 b = u_invVp * vec4(v_ndc, 1.0, 1.0);
-            vec3 dir = normalize(b.xyz / b.w - a.xyz / a.w);
-            vec3 zenith = vec3(0.16, 0.36, 0.66);
-            vec3 ground = vec3(0.47, 0.5, 0.42);
-            vec3 c = dir.y >= 0.0 ? mix(u_fog, zenith, smoothstep(0.0, 0.55, dir.y)) : mix(u_fog, ground, smoothstep(0.0, 0.08, -dir.y));
-            o_color = vec4(c, 1.0);
+            // sun / ambient light and haze from the shared SceneEnvironment block
+            o_color = vec4(envFog(envLit(base, v_normal), length(v_world - u_eye)), 1.0);
         }
         """;
 
@@ -102,10 +70,9 @@ internal sealed unsafe class SceneRenderer : IDisposable
         #version 330 core
         in vec3 v_normal;
         in vec3 v_color;
-        uniform vec3 u_sun;
         out vec4 o_color;
         void main() {
-            float l = 0.45 + 0.6 * abs(dot(normalize(v_normal), u_sun));
+            vec3 l = env_ambient.rgb * 0.625 + env_lightColor.rgb * 1.5 * abs(dot(normalize(v_normal), env_lightDir.xyz));
             o_color = vec4(v_color * l, 1.0);
         }
         """;
@@ -144,9 +111,6 @@ internal sealed unsafe class SceneRenderer : IDisposable
         uniform sampler2D u_tex;
         uniform int u_hasTex;
         uniform vec3 u_eye;
-        uniform vec3 u_fog;
-        uniform float u_fogRange;
-        uniform vec3 u_sun;
         uniform float u_maxDist;
         out vec4 o_color;
         void main() {
@@ -163,38 +127,32 @@ internal sealed unsafe class SceneRenderer : IDisposable
                 vec4 img = texture(u_tex, v_uv);
                 base = mix(base, img.rgb * 1.1, img.a * 0.6);
             }
-            float sun = max(dot(n, u_sun), 0.0);
-            float light = n.y > 0.5 ? 0.62 + 0.4 * sun : 0.46 + 0.5 * sun + 0.06 * n.y;
-            float d = length(v_world - u_eye) / u_fogRange;
-            float fog = clamp(1.0 - exp(-d * d * 2.2), 0.0, 1.0);
-            o_color = vec4(mix(base * light, u_fog, fog), 1.0);
+            // sun / moon, ambient and fog from the shared SceneEnvironment block (time of day, weather);
+            // in the fixed daylight look this is 0.62 + 0.4·sun on roofs, 0.46 + 0.5·sun on walls
+            float sun = max(dot(n, env_lightDir.xyz), 0.0);
+            vec3 light = n.y > 0.5
+                ? env_ambient.rgb * 0.86 + env_lightColor.rgb * sun
+                : env_ambient.rgb * (0.64 + 0.083 * n.y) + env_lightColor.rgb * 1.25 * sun;
+            o_color = vec4(envFog(base * light, length(v_world - u_eye)), 1.0);
         }
         """;
 
-    private static readonly Vector3 Fog =new(0.66f, 0.76f, 0.86f);
-    private static readonly Vector3 Sun = Vector3.Normalize(new Vector3(0.35f, 0.85f, 0.4f));
-
-    /// <summary>Haze colour and sun direction, for passes drawn with this renderer's look (streamed 3D tiles).</summary>
-    public static Vector3 FogColour => Fog;
-
-    public static Vector3 SunDirection => Sun;
-
     private readonly GL _gl;
     private readonly uint _terrainProgram;
-    private readonly uint _skyProgram;
     private readonly uint _modelProgram;
+    private readonly EnvironmentBlock _environment;
+    private readonly AtmosphereRenderer _atmosphere;
     private readonly uint _buildingProgram;
-    private readonly uint _emptyVao;
     private readonly Dictionary<VehicleShape, GpuMesh> _models = new();
 
     public SceneRenderer(GL gl)
     {
         _gl = gl;
+        _environment = new EnvironmentBlock(gl);
         _terrainProgram = Program(TerrainVs, TerrainFs);
-        _skyProgram = Program(SkyVs, SkyFs);
         _modelProgram = Program(ModelVs, ModelFs);
+        _atmosphere = new AtmosphereRenderer(gl, Program);
         _buildingProgram = Program(BuildingVs, BuildingFs);
-        _emptyVao = gl.GenVertexArray();
         if (gl.IsExtensionPresent("GL_EXT_texture_filter_anisotropic") || gl.IsExtensionPresent("GL_ARB_texture_filter_anisotropic"))
         {
             gl.GetFloat((GetPName)0x84FF, out var max); // MAX_TEXTURE_MAX_ANISOTROPY
@@ -331,7 +289,8 @@ internal sealed unsafe class SceneRenderer : IDisposable
         Vector3 Eye,
         float FogRange,
         VehicleShape? Model,
-        Matrix4x4 ModelMatrix);
+        Matrix4x4 ModelMatrix,
+        SceneEnvironment? Environment = null);
 
     /// <summary>
     /// Draws into the bound framebuffer. Patch offsets place each patch relative to the vehicle.
@@ -343,21 +302,18 @@ internal sealed unsafe class SceneRenderer : IDisposable
     {
         _gl.Viewport(0, 0, (uint)width, (uint)height);
         _gl.Disable(EnableCap.CullFace);
-        _gl.ClearColor(Fog.X, Fog.Y, Fog.Z, 1);
+        // time of day, sun, fog and clouds for this camera: every pass reads them from the block
+        var env = (f.Environment ?? SceneEnvironment.Fixed).ForEye(f.Eye.Y);
+        _environment.Upload(env, f.FogRange);
+        _gl.ClearColor(env.FogColor.X, env.FogColor.Y, env.FogColor.Z, 1);
         _gl.StencilMask(0xff);
         _gl.ClearStencil(0);
         _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit | ClearBufferMask.StencilBufferBit);
         var vp = f.View * f.Projection;
 
         // sky behind everything
-        _gl.Disable(EnableCap.DepthTest);
-        _gl.DepthMask(false);
-        _gl.UseProgram(_skyProgram);
         Matrix4x4.Invert(vp, out var inv);
-        SetMatrix(_skyProgram, "u_invVp", inv);
-        SetVec3(_skyProgram, "u_fog", Fog);
-        _gl.BindVertexArray(_emptyVao);
-        _gl.DrawArrays(PrimitiveType.Triangles, 0, 3);
+        _atmosphere.DrawSky(inv);
 
         // Draw detailed terrain first and mark its actual screen coverage. Near and far DEM
         // heights differ: cutting a geographic square out of the far mesh exposes the sky at
@@ -369,9 +325,6 @@ internal sealed unsafe class SceneRenderer : IDisposable
         _gl.UseProgram(_terrainProgram);
         SetMatrix(_terrainProgram, "u_vp", vp);
         SetVec3(_terrainProgram, "u_eye", f.Eye);
-        SetVec3(_terrainProgram, "u_fog", Fog);
-        SetVec3(_terrainProgram, "u_sun", Sun);
-        _gl.Uniform1(_gl.GetUniformLocation(_terrainProgram, "u_fogRange"), f.FogRange);
         _gl.Uniform1(_gl.GetUniformLocation(_terrainProgram, "u_tex"), 0);
         var list = patches.OrderBy(p => p.Patch.Patch.Spec.Half).ToArray();
         var first = true;
@@ -404,10 +357,13 @@ internal sealed unsafe class SceneRenderer : IDisposable
             _gl.UseProgram(_modelProgram);
             SetMatrix(_modelProgram, "u_vp", vp);
             SetMatrix(_modelProgram, "u_model", f.ModelMatrix);
-            SetVec3(_modelProgram, "u_sun", Sun);
             _gl.BindVertexArray(mesh.Vao);
             _gl.DrawArrays(PrimitiveType.Triangles, 0, mesh.VertexCount);
         }
+
+        // see-through last, over everything solid: the cloud deck, then rain or snow at the camera
+        _atmosphere.DrawClouds(env, vp, f.Eye, f.FogRange);
+        _atmosphere.DrawPrecipitation(env, vp, f.Eye);
 
         _gl.BindVertexArray(0);
         return buildingTriangles;
@@ -442,9 +398,6 @@ internal sealed unsafe class SceneRenderer : IDisposable
         _gl.UseProgram(_buildingProgram);
         SetMatrix(_buildingProgram, "u_vp", vp);
         SetVec3(_buildingProgram, "u_eye", eye);
-        SetVec3(_buildingProgram, "u_fog", Fog);
-        SetVec3(_buildingProgram, "u_sun", Sun);
-        _gl.Uniform1(_gl.GetUniformLocation(_buildingProgram, "u_fogRange"), f.FogRange);
         _gl.Uniform1(_gl.GetUniformLocation(_buildingProgram, "u_maxDist"), b.MaxDistance);
         _gl.Uniform1(_gl.GetUniformLocation(_buildingProgram, "u_tex"), 0);
         _gl.ActiveTexture(TextureUnit.Texture0);
@@ -498,10 +451,14 @@ internal sealed unsafe class SceneRenderer : IDisposable
 
     private void SetVec3(uint program, string name, Vector3 v) => _gl.Uniform3(_gl.GetUniformLocation(program, name), v.X, v.Y, v.Z);
 
-    private uint Program(string vs, string fs)
+    /// <summary>
+    /// Compiles and links a shader pair. The shared <see cref="EnvironmentBlock"/> (envLit, envFog,
+    /// env_*) is declared in both and bound, so any pass can light and fog like the terrain.
+    /// </summary>
+    internal uint Program(string vs, string fs)
     {
-        var v = Shader(ShaderType.VertexShader, vs);
-        var f = Shader(ShaderType.FragmentShader, fs);
+        var v = Shader(ShaderType.VertexShader, WithEnvironment(vs));
+        var f = Shader(ShaderType.FragmentShader, WithEnvironment(fs));
         var p = _gl.CreateProgram();
         _gl.AttachShader(p, v);
         _gl.AttachShader(p, f);
@@ -511,7 +468,17 @@ internal sealed unsafe class SceneRenderer : IDisposable
             throw new InvalidOperationException("3D shader link: " + _gl.GetProgramInfoLog(p));
         _gl.DeleteShader(v);
         _gl.DeleteShader(f);
+        EnvironmentBlock.Attach(_gl, p);
         return p;
+    }
+
+    /// <summary>The source with the environment block declared after its #version line (once).</summary>
+    internal static string WithEnvironment(string source)
+    {
+        if (source.Contains("uniform SceneEnvironment", StringComparison.Ordinal) || !source.StartsWith("#version", StringComparison.Ordinal))
+            return source;
+        var eol = source.IndexOf('\n');
+        return eol < 0 ? source : source[..(eol + 1)] + EnvironmentBlock.Glsl + source[(eol + 1)..];
     }
 
     private uint Shader(ShaderType type, string source)
@@ -533,9 +500,9 @@ internal sealed unsafe class SceneRenderer : IDisposable
             _gl.DeleteBuffer(m.Vbo);
         }
 
-        _gl.DeleteVertexArray(_emptyVao);
+        _atmosphere.Dispose();
+        _environment.Dispose();
         _gl.DeleteProgram(_terrainProgram);
-        _gl.DeleteProgram(_skyProgram);
         _gl.DeleteProgram(_modelProgram);
         _gl.DeleteProgram(_buildingProgram);
     }
