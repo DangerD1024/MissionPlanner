@@ -112,6 +112,11 @@ internal sealed unsafe class SceneRenderer : IDisposable
     private static readonly Vector3 Fog = new(0.66f, 0.76f, 0.86f);
     private static readonly Vector3 Sun = Vector3.Normalize(new Vector3(0.35f, 0.85f, 0.4f));
 
+    /// <summary>Haze colour and sun direction, for passes drawn with this renderer's look (streamed 3D tiles).</summary>
+    public static Vector3 FogColour => Fog;
+
+    public static Vector3 SunDirection => Sun;
+
     private readonly GL _gl;
     private readonly uint _terrainProgram;
     private readonly uint _skyProgram;
@@ -211,7 +216,9 @@ internal sealed unsafe class SceneRenderer : IDisposable
         Matrix4x4 ModelMatrix);
 
     /// <summary>Draws into the bound framebuffer. Patch offsets place each patch relative to the vehicle.</summary>
-    public void Draw(in FrameSetup f, IEnumerable<(GpuPatch Patch, Vector3 Offset)> patches, int width, int height)
+    /// <param name="afterTerrain">Draws more of the world (streamed 3D tiles) after the terrain, before the vehicle.</param>
+    public void Draw(in FrameSetup f, IEnumerable<(GpuPatch Patch, Vector3 Offset)> patches, int width, int height,
+        Action<FrameSetup>? afterTerrain = null)
     {
         _gl.Viewport(0, 0, (uint)width, (uint)height);
         _gl.Disable(EnableCap.CullFace);
@@ -265,6 +272,8 @@ internal sealed unsafe class SceneRenderer : IDisposable
 
         _gl.Disable(EnableCap.StencilTest);
         _gl.StencilMask(0xff);
+
+        afterTerrain?.Invoke(f);
 
         // the vehicle (chase view)
         if (f.Model is { } shape)

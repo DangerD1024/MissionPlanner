@@ -91,6 +91,50 @@
         </Grid>
         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
                    Text="{l:Tr 'Radius around the aircraft preloaded with hi-res map tiles.'}" />
+
+        <!-- 3D data: free terrain, + OSM buildings, or Cesium ion with the user's own token -->
+        <TextBlock FontWeight="SemiBold" FontSize="15" Margin="0,20,0,0" Text="{l:Tr '3D data'}" />
+        <Grid ColumnDefinitions="180,*">
+          <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'World drawn with'}" />
+          <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding DataChoices}" SelectedItem="{Binding SelectedData}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ThreeDDataChoice">
+                <TextBlock Text="{l:TrBind {Binding Label}}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </Grid>
+        <StackPanel Spacing="6" IsVisible="{Binding IsCesium}">
+          <Grid ColumnDefinitions="180,*,Auto">
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Cesium ion token'}" />
+            <TextBox Grid.Column="1" Text="{Binding CesiumToken}" PasswordChar="•" RevealPassword="False"
+                     Watermark="{l:Tr 'Paste your own access token'}" />
+            <Button Grid.Column="2" Margin="8,0,0,0" Content="{l:Tr 'Test'}" Command="{Binding TestTokenCommand}"
+                    IsEnabled="{Binding !TestingToken}"
+                    ToolTip.Tip="{l:Tr 'Checks the token with Cesium ion and uses it when ion accepts it'}" />
+          </Grid>
+          <TextBlock FontSize="12" TextWrapping="Wrap" Margin="180,0,0,0" Text="{Binding TokenTestText}"
+                     IsVisible="{Binding TokenTestText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <StackPanel Orientation="Horizontal" Spacing="16" Margin="180,4,0,0">
+            <RadioButton GroupName="cesiumBuildings" IsChecked="{Binding CesiumPhotorealistic}" Content="{l:Tr 'Google Photorealistic 3D Tiles'}" />
+            <RadioButton GroupName="cesiumBuildings" IsChecked="{Binding CesiumOsm}" Content="{l:Tr 'Cesium World Terrain + OSM Buildings'}" />
+          </StackPanel>
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                     Text="{l:Tr 'How to get a token: create a free Cesium ion account (the Community plan is free for non-commercial use; commercial use needs a paid plan), open Access Tokens and create a token with the assets:read scope. In the Asset Depot, add Google Photorealistic 3D Tiles and Cesium OSM Buildings to My Assets (Cesium World Terrain is there already). The token stays in this computer’s settings and is sent only to Cesium ion.'}" />
+          <WrapPanel ItemSpacing="8" LineSpacing="6">
+            <Button Content="{l:Tr 'Sign up (free)'}" Command="{Binding OpenLinkCommand}" CommandParameter="{x:Static vm:FpvCameraViewModel.IonSignUpUrl}"
+                    ToolTip.Tip="{x:Static vm:FpvCameraViewModel.IonSignUpUrl}" />
+            <Button Content="{l:Tr 'Access tokens'}" Command="{Binding OpenLinkCommand}" CommandParameter="{x:Static vm:FpvCameraViewModel.IonTokensUrl}"
+                    ToolTip.Tip="{x:Static vm:FpvCameraViewModel.IonTokensUrl}" />
+            <Button Content="{l:Tr 'Asset Depot'}" Command="{Binding OpenLinkCommand}" CommandParameter="{x:Static vm:FpvCameraViewModel.IonAssetDepotUrl}"
+                    ToolTip.Tip="{x:Static vm:FpvCameraViewModel.IonAssetDepotUrl}" />
+            <Button Content="{l:Tr 'Plans and limits'}" Command="{Binding OpenLinkCommand}" CommandParameter="{x:Static vm:FpvCameraViewModel.IonPricingUrl}"
+                    ToolTip.Tip="{x:Static vm:FpvCameraViewModel.IonPricingUrl}" />
+          </WrapPanel>
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{l:TrBind {Binding CesiumAttributionText}}" />
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                     Text="{l:Tr 'Without a working token, or when the quota is used up or there is no connection, the view shows terrain only and says why.'}" />
+        </StackPanel>
       </StackPanel>
     </ScrollViewer>
 

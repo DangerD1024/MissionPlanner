@@ -145,7 +145,7 @@ public sealed class HudVideoPresenter
             SizeView(_view);
             _hud.Camera = HudGeometry.Camera(video, _view, _hud.Bounds.Width, _hud.Bounds.Height);
             UseSource(_view);
-            _hud.VideoStatus = _scene!.Error is { } error ? "3D: " + error : null;
+            _hud.VideoStatus = _scene!.Error is { } error ? "3D: " + error : _scene.DataStatus ?? _scene.DataAttribution;
             // the 3D picture is rendered at this HUD's shape: fill it exactly
             _hud.VideoAspect = VideoAspect.Fill;
         }

@@ -145,6 +145,11 @@ public sealed class ChaseView3D : Control
         string? message = Scene?.Error ?? (_bitmap == null ? L.Tr("Starting the 3D view…") : null);
         if (message != null)
             DrawLabel(ctx, message, new Point(14, 14), 13);
+        // 3D data: why Cesium is not used, and the credits its data requires while on screen
+        if (Scene?.DataStatus is { } status)
+            DrawLabel(ctx, status, new Point(14, message != null ? 44 : 14), 12);
+        if (Scene?.DataAttribution is { } credits)
+            DrawLabel(ctx, credits, new Point(10, Bounds.Height - 56), 10);
         DrawLabel(ctx, L.Tr("Drag to orbit · wheel to zoom · double-click: follow behind the vehicle"), new Point(10, Bounds.Height - 30), 11);
     }
 

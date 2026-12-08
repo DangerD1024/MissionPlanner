@@ -18,6 +18,8 @@
   <ItemGroup>
     <Content Include="..\..\ParameterMetaDataBackup.xml" Link="ParameterMetaDataBackup.xml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\APMotorLayout.json" Link="APMotorLayout.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 3D tiles: a tiny Draco-compressed glb (Khronos Box sample, see its README.txt) -->
+    <None Include="Synthetic\Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

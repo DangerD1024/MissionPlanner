@@ -38,6 +38,7 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
         _servoFrom = (decimal)_originalServoFrom;
         _servoTo = (decimal)_originalServoTo;
         _servoReverse = _originalServoReverse = owner.TiltServoReverse;
+        InitThreeDData();
     }
 
     /// <summary>Servo outputs the tilt can follow (1–16).</summary>
@@ -215,7 +216,11 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
     }
 
     [RelayCommand]
-    private void Close() => CloseRequested?.Invoke(this, true);
+    private void Close()
+    {
+        ApplyThreeDDataOnClose();
+        CloseRequested?.Invoke(this, true);
+    }
 
     [RelayCommand]
     private void Cancel()
@@ -230,6 +235,7 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
             ServoRate = ConfigScreens.PlannerSettings.Choice(rate);
         _owner.DrawDistanceKm = _originalDrawDistance;
         _owner.HighresKm = _originalHighres;
+        RestoreThreeDData();
         CloseRequested?.Invoke(this, false);
     }
 }
