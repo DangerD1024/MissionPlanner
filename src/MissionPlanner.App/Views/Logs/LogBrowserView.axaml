@@ -3,6 +3,7 @@
              xmlns:vm="using:MissionPlanner.App.Core.ViewModels.Logs"
              xmlns:local="using:MissionPlanner.App.Views.Logs"
              xmlns:controls="using:MissionPlanner.App.Controls"
+             xmlns:logs="using:MissionPlanner.App.Controls.Logs"
              xmlns:scottplot="using:ScottPlot.Avalonia"
              xmlns:l="using:MissionPlanner.App.Localization"
              x:Class="MissionPlanner.App.Views.Logs.LogBrowserView"
@@ -70,6 +71,8 @@
           <CheckBox Classes="toggle" Content="{l:Tr 'Messages'}" IsChecked="{Binding ShowMessages}" />
           <CheckBox Classes="toggle" Content="{l:Tr 'Events'}" IsChecked="{Binding ShowEvents}" />
           <CheckBox Classes="toggle" Content="{l:Tr 'Map'}" IsChecked="{Binding ShowMap}" IsEnabled="{Binding HasTrack}" />
+          <CheckBox Classes="toggle" Content="{l:Tr '3D'}" IsChecked="{Binding Show3D}"
+                    ToolTip.Tip="{l:Tr 'The flight in 3D over terrain, with the same time cursor as the graph'}" />
           <Button Classes="tool" Command="{Binding ClearGraphCommand}" IsEnabled="{Binding HasGraph}" ToolTip.Tip="{l:Tr 'Remove every line'}">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <Path Classes="icon" Data="{StaticResource IconDelete}" />
@@ -118,8 +121,9 @@
 
         <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource Line}" />
 
-        <!-- graph -->
-        <Grid Grid.Column="2" RowDefinitions="*,Auto">
+        <!-- graph over the 3D view, one time cursor -->
+        <Grid Grid.Column="2" x:Name="Centre" RowDefinitions="*,4,*">
+        <Grid RowDefinitions="*,Auto">
           <scottplot:AvaPlot x:Name="Graph" />
           <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4" IsHitTestVisible="False"
                       IsVisible="{Binding !HasGraph}">
@@ -156,6 +160,63 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+        </Grid>
+
+        <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="{DynamicResource Line}" IsVisible="{Binding ThreeDVisible}" />
+
+        <!-- 3D view of the flight -->
+        <Grid Grid.Row="2" x:Name="ThreeDPane" RowDefinitions="*,Auto" IsVisible="{Binding ThreeDVisible}">
+          <Panel>
+            <logs:LogFlightView3D x:Name="View3D" />
+            <Border Background="{DynamicResource Overlay}" CornerRadius="4" Padding="8,6" Margin="8" VerticalAlignment="Top"
+                    HorizontalAlignment="Left" IsHitTestVisible="False" IsVisible="{Binding Replay.HasFlight}">
+              <StackPanel Spacing="3">
+                <TextBlock Classes="muted" FontSize="11" Text="{l:Tr 'Flight modes'}" />
+                <ItemsControl ItemsSource="{Binding Replay.Legend}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ModeLegendItem">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Border Width="16" Height="4" CornerRadius="2" VerticalAlignment="Center"
+                                Background="{Binding Color, Converter={x:Static local:LogConverters.HexBrush}}" />
+                        <TextBlock FontSize="12" Text="{Binding Name}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding Replay.HasMission}">
+                  <Ellipse Width="8" Height="8" Fill="#f5d133" VerticalAlignment="Center" Margin="4,0" />
+                  <TextBlock FontSize="12" Text="{l:Tr 'Mission'}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" TextWrapping="Wrap" Margin="20"
+                       TextAlignment="Center" Text="{l:TrBind {Binding Replay.Message}}"
+                       IsVisible="{Binding Replay.Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </Panel>
+
+          <!-- playback: the cursor of the graph, map and 3D view -->
+          <Border Grid.Row="1" Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0"
+                  Padding="8,4" IsVisible="{Binding Replay.HasFlight}">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+              <Button Padding="8,4" Content="⏮" Command="{Binding Replay.ToStartCommand}" ToolTip.Tip="{l:Tr 'To the start'}" />
+              <Button Grid.Column="1" Margin="4,0" Padding="10,4" MinWidth="40" Content="{Binding Replay.PlayGlyph}"
+                      Command="{Binding Replay.PlayPauseCommand}" ToolTip.Tip="{l:Tr 'Play / pause'}" />
+              <Slider Grid.Column="2" Margin="6,0" VerticalAlignment="Center"
+                      Minimum="{Binding Replay.Start}" Maximum="{Binding Replay.End}" Value="{Binding Replay.CursorTime}" />
+              <TextBlock Grid.Column="3" Margin="6,0" VerticalAlignment="Center" FontSize="12" Text="{Binding Replay.CursorText}" />
+              <TextBlock Grid.Column="4" Margin="6,0" VerticalAlignment="Center" FontSize="12" Classes="muted"
+                         Text="{Binding Replay.CursorDetail}" />
+              <Button Grid.Column="5" Padding="8,4" Content="−" Command="{Binding Replay.SlowerCommand}" ToolTip.Tip="{l:Tr 'Slower'}" />
+              <TextBlock Grid.Column="6" Margin="4,0" MinWidth="36" TextAlignment="Center" VerticalAlignment="Center" FontSize="12"
+                         Text="{Binding Replay.SpeedText}" ToolTip.Tip="{l:Tr 'Playback speed'}" />
+              <Button Grid.Column="7" Padding="8,4" Content="+" Command="{Binding Replay.FasterCommand}" ToolTip.Tip="{l:Tr 'Faster'}" />
+              <ToggleButton Grid.Column="8" Margin="8,0,0,0" Padding="8,4" Content="{l:Tr 'Follow'}" IsChecked="{Binding Replay.Follow}"
+                            ToolTip.Tip="{l:Tr 'The 3D camera follows the vehicle'}" />
+              <Button Grid.Column="9" Margin="4,0,0,0" Padding="8,4" x:Name="FitButton" Content="{l:Tr 'Whole flight'}"
+                      ToolTip.Tip="{l:Tr 'Show the whole flight in the 3D view'}" />
+            </Grid>
+          </Border>
+        </Grid>
         </Grid>
 
         <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="{DynamicResource Line}" />
