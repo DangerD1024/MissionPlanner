@@ -199,6 +199,12 @@ public sealed partial class SyntheticScene
             ? Math.Clamp(value, MinHighres, MaxHighres) : DefaultHighres);
     }
 
+    /// <summary>
+    /// Whether the map provider's deepest tiles (about 0.25 m a pixel) are laid over ±300 m around the
+    /// vehicle, so the ground close to the camera is as sharp as the 2D map (on by default).
+    /// </summary>
+    public bool SharpDetail { get; set; } = true;
+
     /// <summary>Which map tiles to drape (the map's provider); null draws plain ground.</summary>
     public Func<GMapProvider?> Imagery { get; set; } = () => null;
 
@@ -289,6 +295,12 @@ public sealed partial class SyntheticScene
 
     private SceneRenderer.GpuPatch? _far, _near;
     private Task<TerrainPatch>? _farBuild, _nearBuild;
+    private readonly DetailImagery _detail = new();
+    private SceneRenderer.GpuDetail? _gpuDetail;
+
+    /// <summary>What textures the ground now (render thread's view; for diagnostics and tests).</summary>
+    internal (TerrainPatch? Near, TerrainPatch? Far, DetailDrape? Detail) Shown => (_near?.Patch, _far?.Patch, _gpuDetail?.Drape);
+
     private double _farRetryAt, _nearRetryAt;
     private CancellationTokenSource _builds = new();
     private readonly Dictionary<(int X, int Y), SceneRenderer.GpuBuildings> _gpuBuildings = new();
@@ -357,6 +369,9 @@ public sealed partial class SyntheticScene
                 renderer?.Free(_far);
                 renderer?.Free(_near);
                 _far = _near = null;
+                renderer?.Free(_gpuDetail);
+                _gpuDetail = null;
+                _detail.Reset();
                 foreach (var g in _gpuBuildings.Values)
                     renderer?.Free(g);
                 _gpuBuildings.Clear();
@@ -393,6 +408,12 @@ public sealed partial class SyntheticScene
         CountFrame(now);
 
         UpdateTerrain(renderer, p);
+        // the sharpest imagery around the vehicle (what the chase camera looks at, the ground under the HUD)
+        if (_detail.Update(SharpDetail ? Imagery() : null, p.Lat, p.Lng, now, _builds.Token))
+        {
+            renderer.Free(_gpuDetail);
+            _gpuDetail = _detail.Current is { } dd ? renderer.Upload(dd) : null;
+        }
 
         // the ground under the vehicle and the altitude to draw at
         var ground = GroundAt(p.Lat, p.Lng);
@@ -415,6 +436,12 @@ public sealed partial class SyntheticScene
         }
 
         var buildings = UpdateBuildings(renderer, p);
+        (SceneRenderer.GpuDetail, Vector3)? detail = null;
+        if (_gpuDetail != null && cesium?.ReplacesTerrain != true)
+        {
+            var (de, dn) = new LocalFrame(p.Lat, p.Lng).ToLocal(_gpuDetail.Drape.Frame.Lat, _gpuDetail.Drape.Frame.Lng);
+            detail = (_gpuDetail, new Vector3((float)de, 0, (float)-dn));
+        }
 
         foreach (var view in views)
         {
@@ -468,7 +495,7 @@ public sealed partial class SyntheticScene
             }
 
             view.Target.Bind();
-            var drawn = renderer.Draw(setup, patches, w, h, buildings, cesium == null ? null : s => DrawCesium(gl, renderer, s, p, w, h));
+            var drawn = renderer.Draw(setup, patches, w, h, buildings, cesium == null ? null : s => DrawCesium(gl, renderer, s, p, w, h), detail);
             // the credits the data on screen requires: OpenStreetMap buildings, or Cesium / Google
             var credit = drawn > 0 ? Buildings?.Source.Attribution : cesium?.Attribution;
             if (view.Target.Read())
@@ -593,11 +620,15 @@ public sealed partial class SyntheticScene
 
         var fallback = p.HasPosition ? p.GroundGuessMsl : p.AltMsl;
         var drawDistance = DrawDistance;
-        if (_farBuild == null && (NeedsRebuild(_far, p, drawDistance * 0.375, now >= _farRetryAt) || _far?.Patch.Spec.Half != drawDistance))
-            _farBuild = Build(p, PatchSpec.FarFor(drawDistance), fallback);
+        // a new map choice: the drapes follow it (the old pictures stay until the new ones are ready)
+        var provider = Imagery();
+        if (_farBuild == null && (NeedsRebuild(_far, p, drawDistance * 0.375, now >= _farRetryAt) || _far?.Patch.Spec.Half != drawDistance ||
+                                  !ReferenceEquals(_far?.Patch.Provider, provider)))
+            _farBuild = Build(provider, p, PatchSpec.FarFor(drawDistance), fallback, near: false);
         var highres = HighresDistance;
-        if (_nearBuild == null && (NeedsRebuild(_near, p, NearRebuild, now >= _nearRetryAt) || _near?.Patch.Spec.Half != highres))
-            _nearBuild = Build(p, PatchSpec.NearFor(highres), fallback);
+        if (_nearBuild == null && (NeedsRebuild(_near, p, NearRebuild, now >= _nearRetryAt) || _near?.Patch.Spec.Half != highres ||
+                                   !ReferenceEquals(_near?.Patch.Provider, provider)))
+            _nearBuild = Build(provider, p, PatchSpec.NearFor(highres), fallback, near: true);
     }
 
     private static bool NeedsRebuild(SceneRenderer.GpuPatch? g, VehiclePose p, double distance, bool retryImagery)
@@ -608,11 +639,13 @@ public sealed partial class SyntheticScene
         return Math.Sqrt(e * e + n * n) > distance || (retryImagery && !g.Patch.ImageryComplete);
     }
 
-    private Task<TerrainPatch> Build(VehiclePose p, PatchSpec spec, double fallback)
+    private Task<TerrainPatch> Build(GMapProvider? provider, VehiclePose p, PatchSpec spec, double fallback, bool near)
     {
-        var provider = Imagery();
         var cancel = _builds.Token;
-        var imagery = spec == PatchSpec.Near ? _near?.Patch.Drape ?? _far?.Patch.Drape : _far?.Patch.Drape;
+        // keep what is shown while new tiles come (the near patch's own, whatever its hi-res radius), but
+        // never another provider's picture
+        TerrainPatch? Same(SceneRenderer.GpuPatch? g) => g != null && ReferenceEquals(g.Patch.Provider, provider) ? g.Patch : null;
+        var imagery = near ? (Same(_near) ?? Same(_far))?.Drape : Same(_far)?.Drape;
         return Task.Run(() => TerrainPatch.BuildAsync(Terrain, provider, p.Lat, p.Lng, spec, fallback, cancel, imagery), cancel);
     }
 

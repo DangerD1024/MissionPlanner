@@ -69,10 +69,6 @@ public sealed class FlightReplayScene : IDisposable
     {
         var data = Settings.GetDataDirectory();
         var terrain = services != null ? SyntheticScene.For(services).Terrain : new TerrainSource(Path.Combine(data, "terrain-rgb"));
-        var providers = MapTiles.CommonProviders;
-        var provider = providers.FirstOrDefault(p => p.Name == Settings.Instance["MapType"])
-                       ?? providers.FirstOrDefault(p => p.Name == Settings.Instance[ViewModels.ConfigScreens.PlannerSettingsViewModel.MapProviderKey])
-                       ?? providers.FirstOrDefault();
         BuildingLayer? buildings = null;
         if (DataSource == ThreeDDataSource.OsmBuildings)
         {
@@ -86,10 +82,21 @@ public sealed class FlightReplayScene : IDisposable
         }
 
         var cesium = DataSource == ThreeDDataSource.Cesium ? ThreeDDataConfig.Load(k => Settings.Instance[k]) : null;
-        return new FlightReplayScene(terrain, () => provider, buildings, cesium)
+        // the map's provider as chosen now (the Flight Data map stores it under MapType), so switching the
+        // map while the log is open redraps the ground
+        return new FlightReplayScene(terrain, MapProvider, buildings, cesium)
         {
             TileCacheDirectory = Path.Combine(data, "3d-tiles-cache"),
         };
+    }
+
+    /// <summary>The map provider the user has chosen (Flight Data's map, else the planner's).</summary>
+    public static GMapProvider? MapProvider()
+    {
+        var providers = MapTiles.CommonProviders;
+        return providers.FirstOrDefault(p => p.Name == Settings.Instance["MapType"])
+               ?? providers.FirstOrDefault(p => p.Name == Settings.Instance[ViewModels.ConfigScreens.PlannerSettingsViewModel.MapProviderKey])
+               ?? providers.FirstOrDefault();
     }
 
     /// <summary>The 3D data selector's choice (3D view settings).</summary>
@@ -244,6 +251,13 @@ public sealed class FlightReplayScene : IDisposable
     private Task<TerrainPatch>? _farBuild, _nearBuild;
     private double _farRetryAt, _nearRetryAt;
     private int _farTries, _nearTries;
+    private readonly DetailImagery _detail = new();
+    private SceneRenderer.GpuDetail? _gpuDetail;
+    private GMapProvider? _provider;
+    private double _providerCheckedAt = double.NegativeInfinity;
+
+    /// <summary>Within this camera distance the sharpest imagery is fetched around the camera's target.</summary>
+    private const double DetailCameraDistance = 1500;
     private CancellationTokenSource _builds = new();
     private int _shownVersion = -1;
     private Task<PreparedTrack>? _preparing;
@@ -305,7 +319,7 @@ public sealed class FlightReplayScene : IDisposable
                 }
                 else
                 {
-                    _wake.WaitOne(_farBuild != null || _nearBuild != null || _preparing != null ? 30 : 100);
+                    _wake.WaitOne(_farBuild != null || _nearBuild != null || _preparing != null || _detail.Busy ? 30 : 100);
                 }
             }
         }
@@ -350,6 +364,9 @@ public sealed class FlightReplayScene : IDisposable
         _renderer?.Free(_near);
         _far = _near = null;
         _farTries = _nearTries = 0;
+        _renderer?.Free(_gpuDetail);
+        _gpuDetail = null;
+        _detail.Reset();
     }
 
     /// <summary>Picks up a new track, finished terrain and prepared paths; true when the picture changes.</summary>
@@ -407,6 +424,24 @@ public sealed class FlightReplayScene : IDisposable
             changed = true;
         }
 
+        // the map's provider changed: drape the ground with the new one (the old stays until it is ready)
+        if (now - _providerCheckedAt > 0.5)
+        {
+            _providerCheckedAt = now;
+            _provider = Imagery();
+            if (_far != null && _farBuild == null && !ReferenceEquals(_far.Patch.Provider, _provider))
+            {
+                _farTries = 0;
+                _farBuild = Build(prepared, _far.Patch.Spec, null);
+            }
+
+            if (_near != null && _nearBuild == null && !ReferenceEquals(_near.Patch.Provider, _provider))
+            {
+                _nearTries = 0;
+                _nearBuild = Build(prepared, _near.Patch.Spec, null);
+            }
+        }
+
         // imagery that did not all come: try again a few times
         if (_far != null && _farBuild == null && !_far.Patch.ImageryComplete && now >= _farRetryAt && _farTries < 6)
         {
@@ -418,6 +453,27 @@ public sealed class FlightReplayScene : IDisposable
         {
             _nearTries++;
             _nearBuild = Build(prepared, _near.Patch.Spec, _near.Patch.Drape);
+        }
+
+        // the sharpest imagery around what the camera looks at, when it is close enough to tell
+        ReplayCamera camera;
+        lock (_gate)
+            camera = _camera;
+        if (camera.Distance < DetailCameraDistance && _cesium?.ReplacesTerrain != true)
+        {
+            var (lat, lng) = prepared.Frame.ToGeo(camera.Target.X, -camera.Target.Z);
+            changed |= _detail.Update(_provider, lat, lng, now, _builds.Token);
+        }
+        else
+        {
+            changed |= _detail.Update(_detail.Current?.Provider, _detail.Current?.Frame.Lat ?? 0, _detail.Current?.Frame.Lng ?? 0, now, _builds.Token);
+        }
+
+        if (!ReferenceEquals(_gpuDetail?.Drape, _detail.Current))
+        {
+            _renderer!.Free(_gpuDetail);
+            _gpuDetail = _detail.Current is { } dd ? _renderer.Upload(dd) : null;
+            changed = true;
         }
 
         var status = _near == null && _far == null ? L.Tr("Loading terrain…") : null;
@@ -586,7 +642,14 @@ public sealed class FlightReplayScene : IDisposable
         Action<SceneRenderer.FrameSetup>? tiles = _cesium != null && t != null
             ? s => _cesium.Draw(_gl!.Gl, renderer, s, new Cesium.SceneFrame(t.Frame.Lat, t.Frame.Lng, Geoid(t.Frame.Lat, t.Frame.Lng)), w, h)
             : null;
-        var drawn = renderer.Draw(setup, patches, w, h, BuildingDraw(t, camera), tiles);
+        (SceneRenderer.GpuDetail, Vector3)? detail = null;
+        if (_gpuDetail != null && t != null && _cesium?.ReplacesTerrain != true)
+        {
+            var (de, dn) = t.Frame.ToLocal(_gpuDetail.Drape.Frame.Lat, _gpuDetail.Drape.Frame.Lng);
+            detail = (_gpuDetail, new Vector3((float)de, 0, (float)-dn));
+        }
+
+        var drawn = renderer.Draw(setup, patches, w, h, BuildingDraw(t, camera), tiles, detail);
         var vp = view * projection;
         _pathOverlay!.Draw(vp, w, h);
         _cursorOverlay.Draw(vp, w, h);
