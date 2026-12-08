@@ -3916,7 +3916,8 @@
     "Could not get the parameters: {0}": "Не вдалося отримати параметри: {0}",
     "Hide menu": "Сховати меню",
     "Show the menu (Ctrl+M)": "Показати меню (Ctrl+M)",
-    "Trim: drag between the minimum and maximum; written when you let go": "Трим: перетягніть між мінімумом і максимумом; записується, коли відпустите"
+    "Trim: drag between the minimum and maximum; written when you let go": "Трим: перетягніть між мінімумом і максимумом; записується, коли відпустите",
+    "Set to your ESC's PWM range (not 0)": "Вкажіть діапазон ШІМ вашого ESC (не 0)"
   },
   "strings": {
     "'H'": "'Г'",

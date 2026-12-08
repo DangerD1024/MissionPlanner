@@ -4346,7 +4346,8 @@
     "Could not get the parameters: {0}": "Impossible d'obtenir les paramètres : {0}",
     "Hide menu": "Masquer le menu",
     "Show the menu (Ctrl+M)": "Afficher le menu (Ctrl+M)",
-    "Trim: drag between the minimum and maximum; written when you let go": "Trim : faites glisser entre le minimum et le maximum ; écrit quand vous relâchez"
+    "Trim: drag between the minimum and maximum; written when you let go": "Trim : faites glisser entre le minimum et le maximum ; écrit quand vous relâchez",
+    "Set to your ESC's PWM range (not 0)": "Réglez la plage PWM de vos ESC (pas 0)"
   },
   "strings": {
     "'H'": "Configuration Chassis",
