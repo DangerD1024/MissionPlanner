@@ -4,6 +4,9 @@ using MissionPlanner.App.Core.Services;
 
 namespace MissionPlanner.App.Core.ViewModels.Video;
 
+/// <summary>A choice of the 3D view's "3D data" selector.</summary>
+public sealed record DataSourceChoice(Synthetic.ThreeDDataSource Value, string Label);
+
 /// <summary>
 /// The 3D view's drawing distance and FPV camera, applied live; Cancel restores the original values.
 /// </summary>
@@ -18,6 +21,55 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
     private readonly double _originalServoFrom;
     private readonly double _originalServoTo;
     private readonly bool _originalServoReverse;
+    private readonly Synthetic.ThreeDDataSource _originalDataSource;
+    private readonly double _originalBuildingsKm;
+    private readonly string _originalOverpass;
+
+    /// <summary>The 3D data selector's choices.</summary>
+    public IReadOnlyList<DataSourceChoice> DataSources { get; } =
+    [
+        new(Synthetic.ThreeDDataSource.TerrainOnly, "Terrain only"),
+        new(Synthetic.ThreeDDataSource.OsmBuildings, "Terrain + OpenStreetMap buildings"),
+        new(Synthetic.ThreeDDataSource.Cesium, "Cesium (everything)"),
+    ];
+
+    /// <summary>What the 3D view draws.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowBuildings), nameof(SelectedDataSource), nameof(IsCesium))]
+    private Synthetic.ThreeDDataSource _dataSource;
+
+    /// <summary>The selector's item for <see cref="DataSource"/>.</summary>
+    public DataSourceChoice SelectedDataSource
+    {
+        get => DataSources.First(c => c.Value == DataSource);
+        set
+        {
+            if (value != null)
+                DataSource = value.Value;
+        }
+    }
+
+    /// <summary>The OpenStreetMap building options apply.</summary>
+    public bool ShowBuildings => DataSource == Synthetic.ThreeDDataSource.OsmBuildings;
+
+    /// <summary>Radius to show buildings in, kilometres.</summary>
+    [ObservableProperty]
+    private double _buildingsKm;
+
+    /// <summary>The Overpass API server buildings come from.</summary>
+    [ObservableProperty]
+    private string _overpassEndpoint;
+
+    /// <summary>Public Overpass servers to pick from (another URL can be typed in).</summary>
+    public IReadOnlyList<string> OverpassMirrors => Synthetic.Buildings.OverpassBuildingSource.Mirrors;
+
+    public string BuildingsText => $"{BuildingsKm:0.#} km";
+
+    partial void OnDataSourceChanged(Synthetic.ThreeDDataSource value) => Apply();
+
+    partial void OnBuildingsKmChanged(double value) => Apply();
+
+    partial void OnOverpassEndpointChanged(string value) => Apply();
 
     public FpvCameraViewModel(HudVideoViewModel owner)
         : base("3D view settings")
@@ -38,6 +90,9 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
         _servoFrom = (decimal)_originalServoFrom;
         _servoTo = (decimal)_originalServoTo;
         _servoReverse = _originalServoReverse = owner.TiltServoReverse;
+        _dataSource = _originalDataSource = owner.DataSource;
+        _buildingsKm = _originalBuildingsKm = owner.BuildingsKm;
+        _overpassEndpoint = _originalOverpass = owner.OverpassEndpoint;
         InitThreeDData();
     }
 
@@ -194,6 +249,11 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
         UpdateServoNow();
         _owner.DrawDistanceKm = Math.Round(DrawDistanceKm);
         _owner.HighresKm = HighresKm;
+        if (_owner.DataSource != DataSource)
+            _owner.DataSource = DataSource;
+        _owner.BuildingsKm = Math.Round(BuildingsKm, 1);
+        _owner.OverpassEndpoint = OverpassEndpoint;
+        OnPropertyChanged(nameof(BuildingsText));
         OnPropertyChanged(nameof(FovText));
         OnPropertyChanged(nameof(DiagonalFovText));
         OnPropertyChanged(nameof(TiltText));
@@ -213,6 +273,9 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
         ServoReverse = false;
         DrawDistanceKm = Synthetic.SyntheticScene.DefaultDrawDistance / 1000;
         HighresKm = Synthetic.SyntheticScene.DefaultHighres / 1000;
+        DataSource = Synthetic.ThreeDDataSource.TerrainOnly;
+        BuildingsKm = Synthetic.Buildings.BuildingLayer.DefaultDistance / 1000;
+        OverpassEndpoint = Synthetic.Buildings.OverpassBuildingSource.DefaultEndpoint;
     }
 
     [RelayCommand]
@@ -235,6 +298,9 @@ public sealed partial class FpvCameraViewModel : PageViewModel, IDialogPage
             ServoRate = ConfigScreens.PlannerSettings.Choice(rate);
         _owner.DrawDistanceKm = _originalDrawDistance;
         _owner.HighresKm = _originalHighres;
+        _owner.DataSource = _originalDataSource;
+        _owner.BuildingsKm = _originalBuildingsKm;
+        _owner.OverpassEndpoint = _originalOverpass;
         RestoreThreeDData();
         CloseRequested?.Invoke(this, false);
     }

@@ -81,9 +81,26 @@ public static class HudEditMenu
                 HudLayout.Show(k);
         }));
         menu.Items.Add(Item("Reset HUD layout", HudLayout.Reset));
+        menu.Items.Add(ThemeMenu());
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Finish editing the HUD", () => HudLayout.Editable = false));
         return menu;
+    }
+
+    /// <summary>"HUD theme": the themes, the one in use checked; picking one redraws every HUD.</summary>
+    public static MenuItem ThemeMenu()
+    {
+        var root = new MenuItem { Header = L.Tr("HUD theme") };
+        var current = HudThemes.Current;
+        foreach (var theme in HudThemes.All)
+        {
+            var t = theme;
+            var item = Radio(L.Tr(t.Name), ReferenceEquals(t, current), "hud-theme", () => HudThemes.Current = t);
+            ToolTip.SetTip(item, L.Tr(t.Description));
+            root.Items.Add(item);
+        }
+
+        return root;
     }
 
     /// <summary>A menu entry with its English text translated (own copy: the mobile app has no video menu).</summary>

@@ -164,7 +164,7 @@ public abstract class TileTree : IDisposable
         var c = v.Frame.ToScene(t.Sphere.Centre);
         if ((c - v.EyeScene).Length - t.Sphere.Radius > v.MaxDistance)
             return false;
-        return v.Frustum.Intersects(c, t.Sphere.Radius);
+        return v.Frustum.Intersects(new System.Numerics.Vector3((float)c.X, (float)c.Y, (float)c.Z), (float)t.Sphere.Radius);
     }
 
     /// <summary>True when the subtree drew everything it should (nothing missing for its parent to cover).</summary>

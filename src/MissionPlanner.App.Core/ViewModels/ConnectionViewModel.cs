@@ -48,6 +48,64 @@ public sealed partial class ConnectionViewModel : ObservableObject
         _autoConnect = Settings.Instance.GetBoolean(AutoConnectKey, false);
         if (_autoConnect)
             _auto.Start();
+
+        // the parameter download after a connect (or F5) runs with the link up: its progress shows here
+        services.Params.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(Params.ParamService.IsDownloading) or nameof(Params.ParamService.DownloadPercent)
+                or nameof(Params.ParamService.DownloadStatus))
+                ShowParamDownload();
+        };
+    }
+
+    /// <summary>The parameters are downloading while the link is up: the top line and the text under the port show it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowProgress), nameof(ShowVehicles))]
+    private bool _isLoadingParams;
+
+    private void ShowParamDownload()
+    {
+        var p = _services.Params;
+        if (State == LinkState.Connecting)
+            return; // the connect's own progress is showing
+        IsLoadingParams = p.IsDownloading && State == LinkState.Connected;
+        if (IsLoadingParams)
+        {
+            ProgressText = p.DownloadPercent >= 0 ? $"{p.DownloadStatus} ({p.DownloadPercent}%)" : p.DownloadStatus;
+            ProgressPercent = p.DownloadPercent;
+        }
+        else
+        {
+            ProgressText = "";
+            ProgressPercent = -1;
+        }
+    }
+
+    /// <summary>The top line and the progress text: connecting, or the parameter download after it.</summary>
+    public bool ShowProgress => IsBusy || (IsLoadingParams && !IsStale);
+
+    /// <summary>
+    /// What runs after each connect, in the background: the parameter download, then (SETTINGS > Load waypoints on
+    /// connect) the mission. Exposed for tests.
+    /// </summary>
+    internal Task AfterConnect { get; private set; } = Task.CompletedTask;
+
+    private async Task AfterConnectAsync(bool quiet)
+    {
+        try
+        {
+            await _services.Params.RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            if (_services.Session.IsConnected)
+                _services.Notify(L.Format("Could not get the parameters: {0}", ex.Message), MessageKind.Error);
+        }
+
+        if (!_services.Session.IsConnected)
+            return;
+        // SETTINGS > Load waypoints on connect; an auto-connect keeps planned points instead of asking
+        await Mission.MissionOnConnect.RunAsync(_services, ask: !quiet);
     }
 
     public const string AutoConnectKey = "next_autoconnect";
@@ -182,7 +240,7 @@ public sealed partial class ConnectionViewModel : ObservableObject
     private VehicleOption? _selectedVehicle;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsConnected), nameof(IsBusy), nameof(ConnectText), nameof(CanEditLink), nameof(ShowVehicles), nameof(ShowAutoConnect))]
+    [NotifyPropertyChangedFor(nameof(IsConnected), nameof(IsBusy), nameof(ConnectText), nameof(CanEditLink), nameof(ShowVehicles), nameof(ShowAutoConnect), nameof(ShowProgress))]
     private LinkState _state;
 
     /// <summary>Progress text while connecting (heartbeat wait, parameter download).</summary>
@@ -205,7 +263,7 @@ public sealed partial class ConnectionViewModel : ObservableObject
 
     /// <summary>Connected but nothing heard from the vehicle for a while.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowVehicles))]
+    [NotifyPropertyChangedFor(nameof(ShowVehicles), nameof(ShowProgress))]
     private bool _isStale;
 
     [ObservableProperty]
@@ -216,7 +274,8 @@ public sealed partial class ConnectionViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowVehicles), nameof(ShowAutoConnect))]
     private bool _isReplaying;
 
-    public bool ShowVehicles => (IsConnected && !IsStale) || IsReplaying;
+    /// <summary>The vehicle list; the parameter download's progress takes its row while it runs.</summary>
+    public bool ShowVehicles => (IsConnected && !IsStale && !IsLoadingParams) || IsReplaying;
 
     /// <summary>The auto-connect line shares the row with the vehicle list.</summary>
     public bool ShowAutoConnect => CanEditLink && !IsReplaying;
@@ -320,10 +379,11 @@ public sealed partial class ConnectionViewModel : ObservableObject
         try
         {
             ProgressText = "Connecting…";
-            await _services.Session.ConnectAsync(spec, getParams: true, progress, _connectCancel.Token);
+            // the link is up once the vehicle answers; the parameters download after that, in the background, so
+            // DATA, PLAN and the rest are usable meanwhile (the pages that need parameters appear when they arrive)
+            await _services.Session.ConnectAsync(spec, getParams: false, progress, _connectCancel.Token);
             Connected?.Invoke(this, EventArgs.Empty);
-            // SETTINGS > Load waypoints on connect; an auto-connect keeps planned points instead of asking
-            _ = Mission.MissionOnConnect.RunAsync(_services, ask: !quiet);
+            AfterConnect = AfterConnectAsync(quiet);
             return true;
         }
         catch (OperationCanceledException)
@@ -345,6 +405,8 @@ public sealed partial class ConnectionViewModel : ObservableObject
             _connectCancel = null;
             ProgressText = "";
             ProgressPercent = -1;
+            // the parameter download may already be reporting
+            ShowParamDownload();
         }
     }
 
@@ -401,6 +463,7 @@ public sealed partial class ConnectionViewModel : ObservableObject
     {
         State = _services.Session.State;
         RefreshVehicles();
+        ShowParamDownload();
     }
 
     /// <summary>

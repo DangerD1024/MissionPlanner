@@ -239,38 +239,3 @@ public readonly record struct BoundingSphere(D3 Centre, double Radius)
         new(transform.Point(new D3(s[0], s[1], s[2])), s[3] * transform.MaxScale);
 }
 
-/// <summary>The view's frustum in scene coordinates, for culling bounding spheres.</summary>
-public readonly struct Frustum
-{
-    private readonly Vector4[] _planes;
-
-    /// <summary>Planes of a view-projection matrix (row vectors, v·M, as System.Numerics).</summary>
-    public Frustum(Matrix4x4 vp)
-    {
-        // clip = (x, y, z, 1)·M: column j of M gives clip component j
-        var c0 = new Vector4(vp.M11, vp.M21, vp.M31, vp.M41);
-        var c1 = new Vector4(vp.M12, vp.M22, vp.M32, vp.M42);
-        var c2 = new Vector4(vp.M13, vp.M23, vp.M33, vp.M43);
-        var c3 = new Vector4(vp.M14, vp.M24, vp.M34, vp.M44);
-        // System.Numerics projection maps depth to 0..w (z ≥ 0 near plane)
-        _planes = new[] { c3 + c0, c3 - c0, c3 + c1, c3 - c1, c2, c3 - c2 };
-        for (var i = 0; i < _planes.Length; i++)
-        {
-            var n = new Vector3(_planes[i].X, _planes[i].Y, _planes[i].Z).Length();
-            _planes[i] /= n;
-        }
-    }
-
-    public bool Intersects(D3 centre, double radius)
-    {
-        if (_planes == null)
-            return true;
-        foreach (var p in _planes)
-        {
-            if (p.X * centre.X + p.Y * centre.Y + p.Z * centre.Z + p.W < -radius)
-                return false;
-        }
-
-        return true;
-    }
-}

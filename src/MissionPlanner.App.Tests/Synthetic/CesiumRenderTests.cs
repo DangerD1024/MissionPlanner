@@ -69,7 +69,7 @@ public class CesiumRenderTests
     }
 
     /// <summary>Renders until <paramref name="done"/> holds for a frame (or time runs out); BGRA rows top-down.</summary>
-    private static byte[] Render(SyntheticScene scene, Func<byte[], bool> done, string name)
+    private static byte[] Render(SyntheticScene scene, Func<byte[], SyntheticView, bool> done, string name, Action<SyntheticView>? after = null)
     {
         using var view = scene.Acquire(SyntheticViewKind.Chase);
         view.Width = W;
@@ -85,11 +85,12 @@ public class CesiumRenderTests
             Thread.Sleep(40);
             if (scene.Error != null)
                 Assert.Inconclusive(scene.Error);
-            if (view.Frames.TryRead(ref seq, (px, w, h, stride) => last = px[..(h * stride)]) && done(last!))
+            if (view.Frames.TryRead(ref seq, (px, w, h, stride) => last = px[..(h * stride)]) && done(last!, view))
                 break;
         }
 
         Assert.IsNotNull(last, "no frame rendered");
+        after?.Invoke(view);
         Save(last, name);
         return last;
     }
@@ -121,12 +122,14 @@ public class CesiumRenderTests
     public void CesiumTilesReplaceTheFreeTerrain()
     {
         var scene = Scene(Ion(acceptToken: true));
-        var p = Render(scene, px => IsStone(Px(px, W / 2, H - 20)) && scene.DataAttribution != null, "cesium-tiles");
+        string? credit = null;
+        var p = Render(scene, (px, v) => IsStone(Px(px, W / 2, H - 20)) && v.FrameAttribution != null, "cesium-tiles", v => credit = v.FrameAttribution);
         var below = Px(p, W / 2, H - 20);
         Assert.IsTrue(IsStone(below), $"tile under the vehicle, got {below}; status {scene.DataStatus}");
         Assert.IsNull(scene.DataStatus, scene.DataStatus);
-        StringAssert.StartsWith(scene.DataAttribution, "Google");
-        StringAssert.Contains(scene.DataAttribution, "Test Imagery Co");
+        // the credits travel with the frame, as the OpenStreetMap buildings' do
+        StringAssert.StartsWith(credit, "Google");
+        StringAssert.Contains(credit, "Test Imagery Co");
     }
 
     [TestMethod]
@@ -134,7 +137,7 @@ public class CesiumRenderTests
     public void RejectedTokenFallsBackToTheFreeTerrainWithAMessage()
     {
         var scene = Scene(Ion(acceptToken: false));
-        var p = Render(scene, px => scene.DataStatus?.Contains("token") == true && IsFreeGround(Px(px, W / 2, H - 20)), "cesium-fallback");
+        var p = Render(scene, (px, _) => scene.DataStatus?.Contains("token") == true && IsFreeGround(Px(px, W / 2, H - 20)), "cesium-fallback");
         Assert.IsTrue(IsFreeGround(Px(p, W / 2, H - 20)), $"free terrain expected, got {Px(p, W / 2, H - 20)}");
         StringAssert.Contains(scene.DataStatus, "terrain only");
         StringAssert.Contains(scene.DataStatus, "token");

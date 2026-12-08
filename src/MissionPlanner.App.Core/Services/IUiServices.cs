@@ -101,6 +101,9 @@ public sealed class AppServices
     /// <summary>The ground station's own GPS position (TOOLS > Moving Base), drawn on the DATA and PLAN maps.</summary>
     public GcsLocationService GcsLocation { get; } = new();
 
+    /// <summary>Where the antenna tracker stands (PLAN map menu > Tracker Home), drawn on the DATA and PLAN maps.</summary>
+    public TrackerHomeService TrackerHome { get; } = new();
+
     private Outputs.OutputManager? _outputs;
 
     /// <summary>The MAVLink mirror and position outputs (TOOLS > Outputs); created on first use.</summary>

@@ -4,13 +4,10 @@ using MissionPlanner.App.Core.Synthetic;
 
 namespace MissionPlanner.App.Core.ViewModels.Video;
 
-/// <summary>A choice in the 3D data list.</summary>
-public sealed record ThreeDDataChoice(ThreeDDataSource Source, string Label);
-
 /// <summary>
-/// 3D view settings › 3D data: terrain only, terrain + OpenStreetMap buildings, or Cesium (with the user's own
-/// Cesium ion token, tested against the ion API). The source applies at once; the token when tested or when
-/// the dialog closes; Cancel restores both.
+/// 3D view settings › 3D data › Cesium: the user's own Cesium ion token (tested against the ion API) and the
+/// buildings. The choice itself is <see cref="DataSource"/>; the buildings apply at once, the token when tested
+/// or when the dialog closes; Cancel restores both.
 /// </summary>
 public sealed partial class FpvCameraViewModel
 {
@@ -22,18 +19,8 @@ public sealed partial class FpvCameraViewModel
     private ThreeDDataConfig _originalData = ThreeDDataConfig.Default;
     private bool _dataReady;
 
-    public IReadOnlyList<ThreeDDataChoice> DataChoices { get; } = new[]
-    {
-        new ThreeDDataChoice(ThreeDDataSource.TerrainOnly, "Terrain only"),
-        new ThreeDDataChoice(ThreeDDataSource.TerrainOsmBuildings, "Terrain + OpenStreetMap buildings"),
-        new ThreeDDataChoice(ThreeDDataSource.Cesium, "Cesium (everything, own ion token)"),
-    };
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsCesium))]
-    private ThreeDDataChoice? _selectedData;
-
-    public bool IsCesium => SelectedData?.Source == ThreeDDataSource.Cesium;
+    /// <summary>The Cesium token, test and help apply (the 3D data choice is Cesium).</summary>
+    public bool IsCesium => DataSource == ThreeDDataSource.Cesium;
 
     /// <summary>The user's Cesium ion access token (shown masked).</summary>
     [ObservableProperty]
@@ -65,25 +52,22 @@ public sealed partial class FpvCameraViewModel
     private void InitThreeDData()
     {
         _originalData = _owner.ThreeDData;
-        _selectedData = DataChoices.First(c => c.Source == _originalData.Source);
         _cesiumToken = _originalData.CesiumToken ?? "";
         _cesiumPhotorealistic = _originalData.Buildings == CesiumBuildings.Photorealistic;
         _dataReady = true;
     }
 
-    private ThreeDDataConfig EditedData => new(SelectedData?.Source ?? ThreeDDataSource.TerrainOnly,
+    private ThreeDDataConfig EditedData => new(DataSource,
         string.IsNullOrWhiteSpace(CesiumToken) ? null : CesiumToken.Trim(),
         CesiumPhotorealistic ? CesiumBuildings.Photorealistic : CesiumBuildings.OsmBuildings);
 
-    /// <summary>Source and buildings apply at once; the token as it was saved (until tested or the dialog closes).</summary>
+    /// <summary>The buildings apply at once; the token as it was saved (until tested or the dialog closes).</summary>
     private void ApplyDataChoice()
     {
         if (!_dataReady)
             return;
         _owner.SetThreeDData(EditedData with { CesiumToken = _owner.ThreeDData.CesiumToken });
     }
-
-    partial void OnSelectedDataChanged(ThreeDDataChoice? value) => ApplyDataChoice();
 
     partial void OnCesiumPhotorealisticChanged(bool value) => ApplyDataChoice();
 

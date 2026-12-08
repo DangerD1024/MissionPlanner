@@ -3,7 +3,10 @@ using MissionPlanner.App.Core.Synthetic.Cesium;
 
 namespace MissionPlanner.App.Core.Synthetic;
 
-/// <summary>The 3D data choice (free terrain, OSM buildings, Cesium ion) and the Cesium pass of the scene.</summary>
+/// <summary>
+/// The Cesium pass of the scene (3D data › Cesium). Its credits reach the views as each frame's
+/// <see cref="SyntheticView.FrameAttribution"/>, like the OpenStreetMap buildings' credit.
+/// </summary>
 public sealed partial class SyntheticScene
 {
     private ThreeDDataConfig _data = ThreeDDataConfig.Default;
@@ -17,17 +20,11 @@ public sealed partial class SyntheticScene
         set => Volatile.Write(ref _data, value ?? ThreeDDataConfig.Default);
     }
 
-    /// <summary>Whether the free OpenStreetMap buildings pass should draw (the "Terrain + OpenStreetMap buildings" choice).</summary>
-    public bool WantsOsmBuildings => Data.WantsOsmBuildings;
-
     /// <summary>
     /// A note about the 3D data for the view to show: Cesium loading, or why it is not used (no or invalid
     /// token, quota, offline: the free terrain is shown instead). Null when there is nothing to say.
     /// </summary>
     public string? DataStatus { get; private set; }
-
-    /// <summary>The data providers to credit while their data is on screen (Google, Cesium, Bing…), or null.</summary>
-    public string? DataAttribution { get; private set; }
 
     /// <summary>Folder of the short-lived tile cache (kept only as long as the servers' cache headers allow).</summary>
     public string? TileCacheDirectory { get; set; }
@@ -41,10 +38,10 @@ public sealed partial class SyntheticScene
         var data = Data;
         if (data.Source != ThreeDDataSource.Cesium)
         {
-            if (_cesium != null || DataStatus != null || DataAttribution != null)
+            if (_cesium != null || DataStatus != null)
             {
                 DisposeCesium();
-                SetDataStatus(null, null);
+                SetDataStatus(null);
             }
 
             return null;
@@ -55,8 +52,8 @@ public sealed partial class SyntheticScene
         if (_cesium == null)
         {
             _cesium = new CesiumLayer(data, Imagery, TileCacheDirectory, TileFetcher);
-            _cesium.Changed += () => SetDataStatus(_cesium?.Status, _cesium?.Attribution);
-            SetDataStatus(_cesium.Status, null);
+            _cesium.Changed += () => SetDataStatus(_cesium?.Status);
+            SetDataStatus(_cesium.Status);
         }
 
         // geoid height: where mean sea level (the scene's heights) is above the ellipsoid (the tiles' heights)
@@ -77,18 +74,17 @@ public sealed partial class SyntheticScene
         {
             // a broken pass must not take the whole view down: free terrain from now on
             Log.Error("3D Cesium", ex);
-            SetDataStatus("Cesium: " + Secrets.Redact(ex.Message) + " — showing terrain only", null);
+            SetDataStatus("Cesium: " + Secrets.Redact(ex.Message) + " — showing terrain only");
             DisposeCesium();
             Data = Data with { Source = ThreeDDataSource.TerrainOnly };
         }
     }
 
-    private void SetDataStatus(string? status, string? attribution)
+    private void SetDataStatus(string? status)
     {
-        if (status == DataStatus && attribution == DataAttribution)
+        if (status == DataStatus)
             return;
         DataStatus = status;
-        DataAttribution = attribution;
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 

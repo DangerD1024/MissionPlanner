@@ -1,5 +1,6 @@
 using MissionPlanner.App.Core.Video;
 using MissionPlanner.App.Core.Synthetic;
+using MissionPlanner.App.Core.Synthetic.Buildings;
 
 namespace MissionPlanner.App.Core.ViewModels.Video;
 
@@ -20,6 +21,9 @@ public sealed partial class HudVideoViewModel
     public const string TiltServoFromKey = "next_3d_tilt_servo_from";
     public const string TiltServoToKey = "next_3d_tilt_servo_to";
     public const string TiltServoReverseKey = "next_3d_tilt_servo_reverse";
+    public const string DataSourceKey = ThreeDDataConfig.SourceKey;
+    public const string BuildingsKmKey = "next_3d_buildings_km";
+    public const string OverpassKey = "next_3d_overpass_url";
 
     /// <summary>Servo outputs offered for a servo-driven camera tilt (SERVO_OUTPUT_RAW carries 16).</summary>
     public const int MaxTiltServo = 16;
@@ -308,6 +312,68 @@ public sealed partial class HudVideoViewModel
             SyntheticScene.For(Services).HighresDistance = km * 1000;
             OnPropertyChanged();
         }
+    }
+
+    /// <summary>What the 3D view draws: terrain only (the default), terrain with OpenStreetMap buildings, or Cesium.</summary>
+    public ThreeDDataSource DataSource
+    {
+        get => Enum.TryParse<ThreeDDataSource>(_store.Get(DataSourceKey), out var v) && Enum.IsDefined(v) ? v : ThreeDDataSource.TerrainOnly;
+        set
+        {
+            _store.Set(DataSourceKey, value.ToString());
+            _store.Save();
+            ApplyBuildings();
+            ApplyThreeDData();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ShowBuildings));
+        }
+    }
+
+    /// <summary>OpenStreetMap buildings are drawn (<see cref="DataSource"/> is <see cref="ThreeDDataSource.OsmBuildings"/>).</summary>
+    public bool ShowBuildings => DataSource == ThreeDDataSource.OsmBuildings;
+
+    /// <summary>Radius to show buildings in, kilometres (no further than the hi-res preload).</summary>
+    public double BuildingsKm
+    {
+        get => double.TryParse(_store.Get(BuildingsKmKey), System.Globalization.NumberStyles.Float,
+                   System.Globalization.CultureInfo.InvariantCulture, out var v) && double.IsFinite(v)
+            ? Math.Clamp(v, BuildingLayer.MinDistance / 1000, BuildingLayer.MaxDistance / 1000)
+            : BuildingLayer.DefaultDistance / 1000;
+        set
+        {
+            var km = double.IsFinite(value)
+                ? Math.Clamp(value, BuildingLayer.MinDistance / 1000, BuildingLayer.MaxDistance / 1000)
+                : BuildingLayer.DefaultDistance / 1000;
+            _store.Set(BuildingsKmKey, km.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            _store.Save();
+            ApplyBuildings();
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>The Overpass API server buildings come from (blank: the default, overpass-api.de).</summary>
+    public string OverpassEndpoint
+    {
+        get => _store.Get(OverpassKey) is { Length: > 0 } url ? url : OverpassBuildingSource.DefaultEndpoint;
+        set
+        {
+            var url = value?.Trim();
+            _store.Set(OverpassKey, string.IsNullOrEmpty(url) || url == OverpassBuildingSource.DefaultEndpoint ? null : url);
+            _store.Save();
+            ApplyBuildings();
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Hands the building settings to the scene.</summary>
+    private void ApplyBuildings()
+    {
+        if (SyntheticScene.For(Services).Buildings is not { } layer)
+            return;
+        layer.Enabled = ShowBuildings;
+        layer.Distance = BuildingsKm * 1000;
+        if (layer.Source is OverpassBuildingSource overpass)
+            overpass.Endpoint = OverpassEndpoint;
     }
 
     /// <summary>Opens the 3D view settings (applied live).</summary>

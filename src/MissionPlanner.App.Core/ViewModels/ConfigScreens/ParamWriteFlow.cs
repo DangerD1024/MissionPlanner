@@ -26,10 +26,17 @@ public static class ParamWriteFlow
                string.Join("\n", lines.Take(MaxListed)) + $"\n... and {lines.Count - MaxListed} more";
     }
 
-    /// <summary>"False" once "Don't ask again" was ticked in the confirmation of the parameter pages.</summary>
+    /// <summary>
+    /// SETTINGS > Ask before writing parameters; "False" once that was switched off or "Don't ask again" was ticked
+    /// in the confirmation of the full parameter list or tree.
+    /// </summary>
     public const string ConfirmKey = "next_param_confirm_write";
 
-    /// <summary>Whether the parameter pages list the changes and ask before writing (on by default).</summary>
+    /// <summary>
+    /// Whether the parameter pages (full list and tree, standard / advanced, tuning) and the setup pages' parameter
+    /// switches and lists ask before writing (on by default). Safety questions (out of range, large tuning change)
+    /// are asked either way.
+    /// </summary>
     public static bool ConfirmWrites
     {
         get => MissionPlanner.Utilities.Settings.Instance.GetBoolean(ConfirmKey, true);
@@ -43,8 +50,8 @@ public static class ParamWriteFlow
     /// <summary>
     /// Asks, writes every pending edit and removes the ones that were written from
     /// <paramref name="edits"/>. Returns the names written (empty when nothing was written).
-    /// Call on the UI thread. With <paramref name="canSkipConfirm"/> the confirmation offers
-    /// "Don't ask again" and is left out once that was ticked (<see cref="ConfirmWrites"/>).
+    /// Call on the UI thread. The confirmation is left out while <see cref="ConfirmWrites"/> is off;
+    /// with <paramref name="canSkipConfirm"/> it offers "Don't ask again", which switches it off.
     /// </summary>
     public static async Task<IReadOnlyCollection<string>> WriteAsync(AppServices s, ParamEditBuffer edits, Action<string>? status = null,
         bool canSkipConfirm = false)
@@ -61,20 +68,24 @@ public static class ParamWriteFlow
             return [];
         }
 
-        var lines = edits.Describe(s.Params.Get);
-        if (!canSkipConfirm)
+        // SETTINGS > Ask before writing parameters: switched off, every parameter page writes straight away
+        if (ConfirmWrites)
         {
-            if (!await s.Dialogs.ConfirmAsync("Confirm Parameter Changes", ConfirmText(lines), "Write"))
-                return [];
-        }
-        else if (ConfirmWrites)
-        {
-            var (ok, dontAsk) = await s.Dialogs.ConfirmWithOptionAsync("Confirm Parameter Changes", ConfirmText(lines), "Write",
-                "Don't ask again, just write");
-            if (!ok)
-                return [];
-            if (dontAsk)
-                ConfirmWrites = false;
+            var text = ConfirmText(edits.Describe(s.Params.Get));
+            if (!canSkipConfirm)
+            {
+                if (!await s.Dialogs.ConfirmAsync("Confirm Parameter Changes", text, "Write"))
+                    return [];
+            }
+            else
+            {
+                var (ok, dontAsk) = await s.Dialogs.ConfirmWithOptionAsync("Confirm Parameter Changes", text, "Write",
+                    "Don't ask again, just write");
+                if (!ok)
+                    return [];
+                if (dontAsk)
+                    ConfirmWrites = false;
+            }
         }
 
         var values = new Dictionary<string, double>(edits.Pending, StringComparer.Ordinal);

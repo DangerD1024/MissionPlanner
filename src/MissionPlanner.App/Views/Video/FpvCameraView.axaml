@@ -92,18 +92,32 @@
         <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
                    Text="{l:Tr 'Radius around the aircraft preloaded with hi-res map tiles.'}" />
 
-        <!-- 3D data: free terrain, + OSM buildings, or Cesium ion with the user's own token -->
-        <TextBlock FontWeight="SemiBold" FontSize="15" Margin="0,20,0,0" Text="{l:Tr '3D data'}" />
-        <Grid ColumnDefinitions="180,*">
-          <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'World drawn with'}" />
-          <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding DataChoices}" SelectedItem="{Binding SelectedData}">
+        <Grid ColumnDefinitions="180,*" Margin="0,16,0,0">
+          <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr '3D data'}" />
+          <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding DataSources}" SelectedItem="{Binding SelectedDataSource}">
             <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:ThreeDDataChoice">
+              <DataTemplate x:DataType="vm:DataSourceChoice">
                 <TextBlock Text="{l:TrBind {Binding Label}}" />
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
         </Grid>
+        <!-- the options of the chosen 3D data: OpenStreetMap buildings, or Cesium with the user's own token -->
+        <StackPanel Spacing="6" IsVisible="{Binding ShowBuildings}">
+          <Grid ColumnDefinitions="180,*,56">
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Building distance'}" />
+            <Slider Grid.Column="1" Minimum="0.3" Maximum="5" Value="{Binding BuildingsKm}" TickFrequency="0.1" IsSnapToTickEnabled="True" />
+            <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Text="{Binding BuildingsText}" />
+          </Grid>
+          <Grid ColumnDefinitions="180,*">
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Overpass server'}" />
+            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" IsEditable="True"
+                      ItemsSource="{Binding OverpassMirrors}" Text="{Binding OverpassEndpoint}"
+                      ToolTip.Tip="{l:Tr 'The Overpass API server buildings are fetched from (pick a mirror or type another URL)'}" />
+          </Grid>
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                     Text="{l:Tr 'Buildings show no further than the hi-res preload radius. They are downloaded once per area and kept for 30 days. Building data © OpenStreetMap contributors (ODbL).'}" />
+        </StackPanel>
         <StackPanel Spacing="6" IsVisible="{Binding IsCesium}">
           <Grid ColumnDefinitions="180,*,Auto">
             <TextBlock Classes="muted" VerticalAlignment="Center" Text="{l:Tr 'Cesium ion token'}" />

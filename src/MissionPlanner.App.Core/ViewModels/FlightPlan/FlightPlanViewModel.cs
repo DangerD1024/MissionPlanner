@@ -823,6 +823,22 @@ public sealed partial class FlightPlanViewModel : PageViewModel
             : $"Home set ({alt.Value.ToString("0", CultureInfo.InvariantCulture)} m ASL)";
     }
 
+    /// <summary>
+    /// Tracker Home: where the antenna tracker stands (SETUP > Antenna Tracker points from it). Asks for its
+    /// altitude above sea level as Mission Planner does, offering the ground height there when it is known.
+    /// </summary>
+    public async Task SetTrackerHomeHereAsync(PointLatLng position)
+    {
+        var ground = await Task.Run(() => TerrainLookup(position.Lat, position.Lng));
+        var suggested = ground ?? Services.TrackerHome.Current?.Alt ?? Store.HomeAlt;
+        if (await PromptNumberAsync("Tracker Alt", "Enter tracker ASL alt",
+                Math.Round(suggested, 1).ToString("0.#", CultureInfo.InvariantCulture)) is not { } alt)
+            return;
+        Services.TrackerHome.Set(new TrackerHome(position.Lat, position.Lng, alt));
+        Status = L.Format("Tracker home set ({0} m ASL)", alt.ToString("0.#", CultureInfo.InvariantCulture));
+        MapChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void AddRallyPointHere(PointLatLng position)
     {
         Store.Rally.Add(NewRallyPoint(position));

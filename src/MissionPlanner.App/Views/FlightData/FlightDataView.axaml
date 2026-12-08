@@ -4,6 +4,7 @@
              xmlns:controls="using:MissionPlanner.App.Controls"
              xmlns:views="using:MissionPlanner.App.Views.FlightData"
              xmlns:synthetic="using:MissionPlanner.App.Controls.Synthetic"
+             xmlns:fd="using:MissionPlanner.App.Controls.FlightData"
              xmlns:l="using:MissionPlanner.App.Localization"
              x:Class="MissionPlanner.App.Views.FlightData.FlightDataView"
              x:DataType="vm:FlightDataViewModel">
@@ -247,9 +248,21 @@
                 Command="{Binding SwapHudCommand}" ToolTip.Tip="{l:Tr 'Map back here, HUD back in the corner'}" />
       </Panel>
 
-      <!-- GPS, wind and mission progress (Mission Planner's map labels and distance bar), under the 2D / 3D buttons -->
-      <StackPanel Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,50,0,0" Spacing="6">
-        <Border Classes="overlay" Padding="8,4" CornerRadius="6" IsVisible="{Binding GpsInfo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <!-- under the 2D / 3D buttons: Mission Planner's distance bar across the map (clear of the zoom column on
+           the right), then the GPS and wind labels -->
+      <StackPanel Grid.Row="0" VerticalAlignment="Top" Margin="10,50,64,0" Spacing="6">
+        <Border Classes="overlay" Padding="8,3,10,3" CornerRadius="6" IsVisible="{Binding ShowMissionProgress}"
+                ToolTip.Tip="{l:Tr 'Mission distance bar: waypoints by distance along the route (larger once passed), the vehicle\'s progress and the waypoint being flown to. Map settings: when it shows.'}">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+            <fd:MissionBar Model="{Binding MissionBar}" TrackBrush="{DynamicResource Line}" FlownBrush="{DynamicResource Accent}"
+                           MarkerBrush="{DynamicResource Text}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding MissionNextText}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                       IsVisible="{Binding MissionNextText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Grid.Column="2" Text="{Binding MissionProgressText}" FontSize="12" Classes="muted" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+        <Border Classes="overlay" Padding="8,4" CornerRadius="6" HorizontalAlignment="Left"
+                IsVisible="{Binding GpsInfo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
           <TextBlock Text="{Binding GpsInfo}" FontSize="12" />
         </Border>
         <Border Classes="overlay" Padding="8,4" CornerRadius="6" IsVisible="{Binding ShowWind}" HorizontalAlignment="Left"
@@ -262,12 +275,6 @@
               </Path.RenderTransform>
             </Path>
             <TextBlock Text="{Binding WindText}" FontSize="12" VerticalAlignment="Center" />
-          </StackPanel>
-        </Border>
-        <Border Classes="overlay" Padding="8,5" CornerRadius="6" IsVisible="{Binding ShowMissionProgress}" Width="240" HorizontalAlignment="Left">
-          <StackPanel Spacing="3">
-            <TextBlock Text="{Binding MissionProgressText}" FontSize="12" />
-            <ProgressBar Minimum="0" Maximum="1" Value="{Binding MissionFraction}" Height="6" MinHeight="6" />
           </StackPanel>
         </Border>
       </StackPanel>

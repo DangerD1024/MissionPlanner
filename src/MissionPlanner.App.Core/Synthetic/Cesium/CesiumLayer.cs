@@ -151,6 +151,7 @@ internal sealed class CesiumLayer : IDisposable
         else
         {
             Failed = true;
+            Attribution = null;
             Status = reason + " — showing terrain only. Check the Cesium ion token in 3D view settings.";
         }
 

@@ -1,9 +1,9 @@
-using MissionPlanner.App.Core.Synthetic;
+﻿using MissionPlanner.App.Core.Synthetic;
 using MissionPlanner.App.Core.ViewModels.Video;
 
 namespace MissionPlanner.App.Tests.Video;
 
-/// <summary>3D view settings › 3D data: the three choices, the Cesium token, applied and saved, Cancel restores.</summary>
+/// <summary>3D view settings › 3D data › Cesium: the token and buildings, applied with the one 3D data choice; Cancel restores.</summary>
 [TestClass]
 public sealed class ThreeDDataSettingsTests
 {
@@ -14,21 +14,26 @@ public sealed class ThreeDDataSettingsTests
     }
 
     [TestMethod]
-    public void DefaultIsTerrainOnlyAndTheChoiceAppliesAtOnce()
+    public void TheOneChoiceDrivesBothTheBuildingsPassAndCesium()
     {
         var vm = Create(out var store);
         var scene = SyntheticScene.For(vm.Services);
-        Assert.AreEqual(ThreeDDataSource.TerrainOnly, vm.ThreeDData.Source);
         Assert.AreEqual(ThreeDDataSource.TerrainOnly, scene.Data.Source);
 
         var dialog = new FpvCameraViewModel(vm);
-        Assert.AreEqual(3, dialog.DataChoices.Count);
-        dialog.SelectedData = dialog.DataChoices.Single(c => c.Source == ThreeDDataSource.TerrainOsmBuildings);
-        Assert.AreEqual("TerrainOsmBuildings", store.Get(ThreeDDataConfig.SourceKey));
-        Assert.IsTrue(scene.WantsOsmBuildings, "the OSM buildings pass is told");
+        Assert.AreEqual(3, dialog.DataSources.Count);
+        dialog.SelectedDataSource = dialog.DataSources.Single(c => c.Value == ThreeDDataSource.OsmBuildings);
+        Assert.AreEqual(ThreeDDataSource.OsmBuildings, scene.Data.Source);
+        Assert.IsTrue(scene.Buildings!.Enabled);
+        Assert.IsFalse(dialog.IsCesium);
+        Assert.IsTrue(dialog.ShowBuildings);
 
-        dialog.SelectedData = dialog.DataChoices.Single(c => c.Source == ThreeDDataSource.Cesium);
+        dialog.SelectedDataSource = dialog.DataSources.Single(c => c.Value == ThreeDDataSource.Cesium);
         Assert.IsTrue(dialog.IsCesium);
+        Assert.IsFalse(dialog.ShowBuildings);
+        Assert.IsFalse(scene.Buildings.Enabled, "Cesium brings its own buildings");
+        Assert.AreEqual(ThreeDDataSource.Cesium, scene.Data.Source);
+        Assert.AreEqual("Cesium", store.Get(HudVideoViewModel.DataSourceKey));
         dialog.CesiumOsm = true;
         Assert.AreEqual(CesiumBuildings.OsmBuildings, scene.Data.Buildings);
     }
@@ -38,20 +43,31 @@ public sealed class ThreeDDataSettingsTests
     {
         var vm = Create(out var store);
         var dialog = new FpvCameraViewModel(vm);
-        dialog.SelectedData = dialog.DataChoices.Single(c => c.Source == ThreeDDataSource.Cesium);
+        dialog.SelectedDataSource = dialog.DataSources.Single(c => c.Value == ThreeDDataSource.Cesium);
         dialog.CesiumToken = "  my-own-ion-token-123  ";
         Assert.IsNull(store.Get(ThreeDDataConfig.TokenKey), "typing alone does not switch the view over");
         dialog.CloseCommand.Execute(null);
         Assert.AreEqual("my-own-ion-token-123", store.Get(ThreeDDataConfig.TokenKey));
-        Assert.AreEqual("my-own-ion-token-123", SyntheticScene.For(vm.Services).Data.CesiumToken);
         Assert.IsTrue(SyntheticScene.For(vm.Services).Data.UsesCesium);
 
         var again = new FpvCameraViewModel(vm);
         Assert.AreEqual("my-own-ion-token-123", again.CesiumToken);
-        again.SelectedData = again.DataChoices.Single(c => c.Source == ThreeDDataSource.TerrainOnly);
+        again.SelectedDataSource = again.DataSources.Single(c => c.Value == ThreeDDataSource.TerrainOnly);
         again.CesiumToken = "";
         again.CancelCommand.Execute(null);
-        Assert.AreEqual(ThreeDDataSource.Cesium, vm.ThreeDData.Source);
+        Assert.AreEqual(ThreeDDataSource.Cesium, vm.DataSource);
         Assert.AreEqual("my-own-ion-token-123", vm.ThreeDData.CesiumToken);
+        Assert.AreEqual(ThreeDDataSource.Cesium, SyntheticScene.For(vm.Services).Data.Source);
+    }
+
+    [TestMethod]
+    public void TheEarlyCesiumKeyIsMovedToTheOneChoice()
+    {
+        var store = new MemoryVideoStore();
+        store.Set(ThreeDDataConfig.LegacySourceKey, "TerrainOsmBuildings");
+        var vm = new HudVideoViewModel(new VideoTestUi().CreateServices(), store, new FakeVideoStream());
+        Assert.AreEqual(ThreeDDataSource.OsmBuildings, vm.DataSource);
+        Assert.AreEqual("OsmBuildings", store.Get(HudVideoViewModel.DataSourceKey));
+        Assert.IsNull(store.Get(ThreeDDataConfig.LegacySourceKey));
     }
 }

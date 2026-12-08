@@ -145,7 +145,7 @@ public sealed class HudVideoPresenter
             SizeView(_view);
             _hud.Camera = HudGeometry.Camera(video, _view, _hud.Bounds.Width, _hud.Bounds.Height);
             UseSource(_view);
-            _hud.VideoStatus = _scene!.Error is { } error ? "3D: " + error : _scene.DataStatus ?? _scene.DataAttribution;
+            _hud.VideoStatus = _scene!.Error is { } error ? "3D: " + error : _scene.DataStatus;
             // the 3D picture is rendered at this HUD's shape: fill it exactly
             _hud.VideoAspect = VideoAspect.Fill;
         }
@@ -186,6 +186,7 @@ public sealed class HudVideoPresenter
         _source = source;
         _sequence = 0;
         _hud.AttitudeOverride = null;
+        _hud.Attribution = null;
         Volatile.Write(ref _pending, 0);
         if (source == null)
             return;
@@ -229,6 +230,7 @@ public sealed class HudVideoPresenter
         if (!source.Frames.TryRead(ref _sequence, _reader) || _bitmap == null)
             return;
         _hud.AttitudeOverride = (source as SyntheticView)?.FrameAttitude;
+        _hud.Attribution = (source as SyntheticView)?.FrameAttribution;
         // a servo-driven camera tilt moves with the vehicle's servo output: follow it every frame
         if (source is SyntheticView view && _video is { TiltServo: > 0 } video)
             _hud.Camera = HudGeometry.Camera(video, view, _hud.Bounds.Width, _hud.Bounds.Height);

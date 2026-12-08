@@ -66,11 +66,11 @@ public class CesiumDecodeTests
         var view = System.Numerics.Matrix4x4.CreateLookAt(Vector3.Zero, -Vector3.UnitZ, Vector3.UnitY);
         var proj = SceneCamera.Projection(1f, 1.5f, 1f, 1000f);
         var fr = new Frustum(view * proj);
-        Assert.IsTrue(fr.Intersects(new D3(0, 0, -100), 1));
-        Assert.IsFalse(fr.Intersects(new D3(0, 0, 100), 1), "behind");
-        Assert.IsFalse(fr.Intersects(new D3(0, 0, -2000), 10), "beyond far");
-        Assert.IsFalse(fr.Intersects(new D3(500, 0, -100), 10), "far to the right");
-        Assert.IsTrue(fr.Intersects(new D3(0, 0, 50), 60), "sphere reaching into view");
+        Assert.IsTrue(fr.Intersects(new Vector3(0, 0, -100), 1));
+        Assert.IsFalse(fr.Intersects(new Vector3(0, 0, 100), 1), "behind");
+        Assert.IsFalse(fr.Intersects(new Vector3(0, 0, -2000), 10), "beyond far");
+        Assert.IsFalse(fr.Intersects(new Vector3(500, 0, -100), 10), "far to the right");
+        Assert.IsTrue(fr.Intersects(new Vector3(0, 0, 50), 60), "sphere reaching into view");
     }
 
     [TestMethod]

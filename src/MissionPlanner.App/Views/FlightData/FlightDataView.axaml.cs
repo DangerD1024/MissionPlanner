@@ -135,6 +135,7 @@ public sealed partial class FlightDataView : UserControl
         Map.PointerPositionChanged += (_, p) => _vm?.OnPointerMoved(p.Lat, p.Lng);
         Map.MapContextRequested += OnMapContext;
         Map.MapClick += OnMapClick;
+        Map.MapDoubleClick += OnMapDoubleClick;
 
         // video behind the HUD, and the HUD's right-click menu (Video, Detach HUD)
         HudVideoPresenter.Install(HudHost, HudControl, items =>
@@ -206,10 +207,13 @@ public sealed partial class FlightDataView : UserControl
         Map.Layers.Add(new VehicleLayer(vm.MapModel));
         Map.Layers.Add(new PoiLayer(vm.Services.Pois));
         Map.Layers.Add(new GcsLocationLayer(vm.Services.GcsLocation));
+        Map.Layers.Add(new TrackerHomeLayer(vm.Services.TrackerHome));
         vm.Services.Pois.Changed -= OnPoisChanged;
         vm.Services.Pois.Changed += OnPoisChanged;
         vm.Services.GcsLocation.Changed -= OnGcsLocationChanged;
         vm.Services.GcsLocation.Changed += OnGcsLocationChanged;
+        vm.Services.TrackerHome.Changed -= OnGcsLocationChanged;
+        vm.Services.TrackerHome.Changed += OnGcsLocationChanged;
     }
 
     private void OnPoisChanged(object? sender, EventArgs e) => Map.InvalidateVisual();
@@ -336,6 +340,14 @@ public sealed partial class FlightDataView : UserControl
         // Ctrl+click flies there, as in Mission Planner
         if (_vm != null && e.Modifiers.HasFlag(KeyModifiers.Control) && _vm.CanCommand)
             _ = _vm.FlyToHereAsync(e.Position.Lat, e.Position.Lng);
+    }
+
+    /// <summary>Double-click (double-tap) flies there once confirmed (Map settings can turn it off).</summary>
+    private void OnMapDoubleClick(object? sender, MapPointerEventArgs e)
+    {
+        if (_vm != null)
+            _ = _vm.FlyToHereOnDoubleClickAsync(e.Position.Lat, e.Position.Lng,
+                e.Modifiers.HasFlag(KeyModifiers.Control), e.Hit != null);
     }
 
     private void OnPlaybackKey(object? sender, KeyEventArgs e)

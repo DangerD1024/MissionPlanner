@@ -35,6 +35,8 @@ public sealed partial class HudVideoViewModel : ObservableObject, IDisposable
         _threeD = bool.TryParse(store.Get(ThreeDKey), out var on) && on;
         _threeDFallback = bool.TryParse(store.Get(ThreeDFallbackKey), out var fallback) && fallback;
         Synthetic.SyntheticScene.For(services).DrawDistance = DrawDistanceKm * 1000;
+        Synthetic.SyntheticScene.For(services).HighresDistance = HighresKm * 1000;
+        ApplyBuildings();
         InitThreeDData();
         InitServoTilt();
     }

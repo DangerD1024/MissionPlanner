@@ -1,17 +1,4 @@
-namespace MissionPlanner.App.Core.Synthetic;
-
-/// <summary>What the 3D view draws the world with (3D view settings › 3D data).</summary>
-public enum ThreeDDataSource
-{
-    /// <summary>AWS Terrarium terrain with the map's satellite imagery draped on it (free, the default).</summary>
-    TerrainOnly,
-
-    /// <summary>The same terrain plus extruded OpenStreetMap buildings (free; drawn by the buildings pass).</summary>
-    TerrainOsmBuildings,
-
-    /// <summary>Everything from Cesium ion with the user's own token: Cesium World Terrain and buildings.</summary>
-    Cesium,
-}
+﻿namespace MissionPlanner.App.Core.Synthetic;
 
 /// <summary>Buildings when the data comes from Cesium ion.</summary>
 public enum CesiumBuildings
@@ -23,10 +10,19 @@ public enum CesiumBuildings
     OsmBuildings,
 }
 
-/// <summary>The 3D data settings the scene runs with (the token stays in the local settings file only).</summary>
+/// <summary>
+/// The 3D data settings the scene runs with: the one "3D data" choice (<see cref="ThreeDDataSource"/>, setting
+/// <c>next_3d_data_source</c>) and, for Cesium, the user's own ion token and the buildings. The token stays in
+/// the local settings file only.
+/// </summary>
 public sealed record ThreeDDataConfig(ThreeDDataSource Source, string? CesiumToken, CesiumBuildings Buildings)
 {
-    public const string SourceKey = "next_3d_data";
+    /// <summary>The 3D data choice (the same key as <c>HudVideoViewModel.DataSourceKey</c>).</summary>
+    public const string SourceKey = "next_3d_data_source";
+
+    /// <summary>The key an early build of the Cesium settings used for the choice; read once and moved over.</summary>
+    public const string LegacySourceKey = "next_3d_data";
+
     public const string TokenKey = "next_3d_cesium_token";
     public const string BuildingsKey = "next_3d_cesium_buildings";
 
@@ -35,13 +31,16 @@ public sealed record ThreeDDataConfig(ThreeDDataSource Source, string? CesiumTok
     /// <summary>Cesium is chosen and a token is set.</summary>
     public bool UsesCesium => Source == ThreeDDataSource.Cesium && !string.IsNullOrWhiteSpace(CesiumToken);
 
-    /// <summary>The free OpenStreetMap buildings pass should draw (hook for the buildings renderer).</summary>
-    public bool WantsOsmBuildings => Source == ThreeDDataSource.TerrainOsmBuildings;
-
     public static ThreeDDataConfig Load(Func<string, string?> get) => new(
-        Enum.TryParse<ThreeDDataSource>(get(SourceKey), out var s) ? s : ThreeDDataSource.TerrainOnly,
+        ParseSource(get(SourceKey)) ?? ThreeDDataSource.TerrainOnly,
         get(TokenKey) is { Length: > 0 } t ? t.Trim() : null,
-        Enum.TryParse<CesiumBuildings>(get(BuildingsKey), out var b) ? b : CesiumBuildings.Photorealistic);
+        Enum.TryParse<CesiumBuildings>(get(BuildingsKey), out var b) && Enum.IsDefined(b) ? b : CesiumBuildings.Photorealistic);
+
+    /// <summary>A stored choice, including the early "TerrainOsmBuildings" spelling; null if unknown.</summary>
+    public static ThreeDDataSource? ParseSource(string? value) =>
+        value == "TerrainOsmBuildings" ? ThreeDDataSource.OsmBuildings
+        : Enum.TryParse<ThreeDDataSource>(value, out var s) && Enum.IsDefined(s) ? s
+        : null;
 
     /// <summary>Never prints the token.</summary>
     public override string ToString() => $"{Source}, buildings {Buildings}, token {(string.IsNullOrEmpty(CesiumToken) ? "none" : "set")}";
