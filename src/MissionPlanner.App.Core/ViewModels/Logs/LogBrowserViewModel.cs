@@ -145,6 +145,16 @@ public sealed partial class LogBrowserViewModel : PageViewModel, IDisposable
 
     public AppServices Services { get; }
 
+    /// <summary>The time cursor shared by the graph, map and 3D view, and the 3D replay of the flight.</summary>
+    public LogReplayViewModel Replay { get; } = new();
+
+    /// <summary>The 3D view of the flight is shown under the graph.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ThreeDVisible))]
+    private bool _show3D = true;
+
+    public bool ThreeDVisible => Show3D && HasLog;
+
     /// <summary>The open log; null before one is opened.</summary>
     public LogSource? Source => _source;
 
@@ -170,7 +180,7 @@ public sealed partial class LogBrowserViewModel : PageViewModel, IDisposable
     public double LoadingPercent => Math.Max(0, LoadingFraction) * 100;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowWelcome))]
+    [NotifyPropertyChangedFor(nameof(ShowWelcome), nameof(ThreeDVisible))]
     private bool _hasLog;
 
     public bool ShowWelcome => !HasLog && !IsLoading;
@@ -320,6 +330,7 @@ public sealed partial class LogBrowserViewModel : PageViewModel, IDisposable
         HasLog = true;
         IsLoading = false;
         OnPropertyChanged(nameof(Source));
+        await Replay.LoadAsync(source);
     }
 
     private static string Describe(LogSource source, string path)
@@ -629,6 +640,7 @@ public sealed partial class LogBrowserViewModel : PageViewModel, IDisposable
         Events = [];
         VisibleEvents = [];
         Track = [];
+        Replay.Clear();
         HasLog = false;
         var old = _source;
         _source = null;

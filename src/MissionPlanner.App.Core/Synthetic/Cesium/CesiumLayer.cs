@@ -57,6 +57,9 @@ internal sealed class CesiumLayer : IDisposable
     /// <summary>Draws the ground itself (photorealistic tiles or Cesium terrain), so the free terrain is not drawn.</summary>
     public bool ReplacesTerrain => !Failed && _drewTerrain;
 
+    /// <summary>Still opening or streaming tiles (a view that draws only on change should draw again).</summary>
+    public bool Busy => !Failed && (_open is not { IsCompleted: true } || _tiles?.Busy == true || _terrain?.Busy == true);
+
     /// <summary>Raised (render thread) when <see cref="Status"/> or <see cref="Attribution"/> changed.</summary>
     public event Action? Changed;
 

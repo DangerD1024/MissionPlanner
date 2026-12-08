@@ -149,6 +149,9 @@ public abstract class TileTree : IDisposable
         return draw;
     }
 
+    /// <summary>Loads are running or waiting to be applied, or decoded tiles wait for the GPU: draw again soon.</summary>
+    public bool Busy => _loading.Count > 0 || !_completed.IsEmpty || UploadWanted.Count > 0;
+
     /// <summary>The frame number of the latest selection.</summary>
     public int Frame => _frame;
 
