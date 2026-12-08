@@ -15,6 +15,8 @@ public sealed class SetupViewModel : MenuScreenViewModel
         // Eager: a saved "sending" joystick must resume on connect even if this page
         // is never opened, so the VM (and its link subscription) exists from startup.
         var joystick = new JoystickViewModel(s);
+        // one page for the app: the tracking keeps running while other pages are shown, as in Mission Planner
+        AntennaTrackerViewModel? tracker = null;
 
         Add(Page("Install Firmware", () => new FirmwareViewModel(s), () => !Connected));
         Add(Header("Mandatory Hardware"));
@@ -44,6 +46,7 @@ public sealed class SetupViewModel : MenuScreenViewModel
         Add(Page("RTK/GPS Inject", () => new GpsInjectViewModel(s), () => Connected));
         Add(Page("Joystick", () => joystick));
         Add(Page("SiK Radio", () => new SikRadioViewModel(s)));
+        Add(Page("Antenna Tracker", () => tracker ??= new AntennaTrackerViewModel(s)));
         Add(Page("DroneCAN/UAVCAN", () => new DroneCanViewModel(s), () => Ready() && HasParam("CAN_P1_DRIVER")));
         Add(Header("Advanced"));
         Add(Page("Terminal", () => new TerminalViewModel(s)));

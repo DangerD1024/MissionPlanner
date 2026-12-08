@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using GMap.NET.MapProviders;
 using log4net;
 using MissionPlanner.App.Core.Services;
+using MissionPlanner.App.Core.Synthetic.Buildings;
 using MissionPlanner.App.Core.Video;
 
 namespace MissionPlanner.App.Core.Synthetic;
@@ -89,8 +90,16 @@ public sealed class SyntheticView : IFrameSource, IDisposable
     private (double, double, double)? _pendingAttitude;
     private double? _pendingTilt;
 
-    internal void Publish(byte[]? bgra, int w, int h, (double, double, double) attitudeOfThisRender, double tiltOfThisRender = 0)
+    /// <summary>
+    /// The data credit to show over the newest frame ("© OpenStreetMap contributors" while buildings are
+    /// drawn in it), or null.
+    /// </summary>
+    public string? FrameAttribution { get; private set; }
+
+    internal void Publish(byte[]? bgra, int w, int h, (double, double, double) attitudeOfThisRender, double tiltOfThisRender = 0,
+        string? attribution = null)
     {
+        FrameAttribution = attribution;
         // the pixels are one frame behind the render (asynchronous readback): so are the attitude and tilt
         FrameAttitude = _pendingAttitude ?? attitudeOfThisRender;
         _pendingAttitude = attitudeOfThisRender;
@@ -143,16 +152,28 @@ public sealed class SyntheticScene
     private Thread? _thread;
     private volatile bool _stop;
 
-    public SyntheticScene(TerrainSource terrain) => Terrain = terrain;
+    public SyntheticScene(TerrainSource terrain, BuildingLayer? buildings = null)
+    {
+        Terrain = terrain;
+        Buildings = buildings;
+    }
 
     public static SyntheticScene For(AppServices services) =>
-        Instances.GetValue(services, _ => new SyntheticScene(new TerrainSource(
-            Path.Combine(MissionPlanner.Utilities.Settings.GetDataDirectory(), "terrain-rgb")))
+        Instances.GetValue(services, _ =>
         {
-            Atmosphere = new SceneAtmosphere(new OpenMeteoWeather(Path.Combine(MissionPlanner.Utilities.Settings.GetDataDirectory(), "weather"))),
+            var data = MissionPlanner.Utilities.Settings.GetDataDirectory();
+            return new SyntheticScene(new TerrainSource(Path.Combine(data, "terrain-rgb")),
+                // off until the 3D settings choose "Terrain + OpenStreetMap buildings"
+                new BuildingLayer(new OverpassBuildingSource(Path.Combine(data, "buildings-osm"))) { Enabled = false })
+            {
+                Atmosphere = new SceneAtmosphere(new OpenMeteoWeather(Path.Combine(data, "weather"))),
+            };
         });
 
     public TerrainSource Terrain { get; }
+
+    /// <summary>3D buildings around the vehicle (OpenStreetMap), or null for none.</summary>
+    public BuildingLayer? Buildings { get; }
 
     /// <summary>Time of day, sun, sky, clouds and weather (off until the app loads its settings: fixed daylight).</summary>
     public SceneAtmosphere Atmosphere { get; init; } = new();
@@ -270,6 +291,10 @@ public sealed class SyntheticScene
     private Task<TerrainPatch>? _farBuild, _nearBuild;
     private double _farRetryAt, _nearRetryAt;
     private CancellationTokenSource _builds = new();
+    private readonly Dictionary<(int X, int Y), SceneRenderer.GpuBuildings> _gpuBuildings = new();
+    private int _buildingsVersion = -1;
+    private BuildingGround? _buildingGround;
+    private const int BuildingUploadsPerFrame = 2;
 
     private void Run()
     {
@@ -331,6 +356,11 @@ public sealed class SyntheticScene
                 renderer?.Free(_far);
                 renderer?.Free(_near);
                 _far = _near = null;
+                foreach (var g in _gpuBuildings.Values)
+                    renderer?.Free(g);
+                _gpuBuildings.Clear();
+                _buildingsVersion = -1;
+                _buildingGround = null;
                 _builds.Cancel();
                 _builds = new CancellationTokenSource();
                 _farBuild = _nearBuild = null;
@@ -381,6 +411,8 @@ public sealed class SyntheticScene
             var (e, n) = new LocalFrame(p.Lat, p.Lng).ToLocal(g.Patch.Frame.Lat, g.Patch.Frame.Lng);
             patches.Add((g, new Vector3((float)e, 0, (float)-n)));
         }
+
+        var buildings = UpdateBuildings(renderer, p);
 
         foreach (var view in views)
         {
@@ -434,12 +466,95 @@ public sealed class SyntheticScene
             }
 
             view.Target.Bind();
-            renderer.Draw(setup, patches, w, h);
+            var drawn = renderer.Draw(setup, patches, w, h, buildings);
+            var credit = drawn > 0 ? Buildings?.Source.Attribution : null;
             if (view.Target.Read())
-                view.Publish(view.Target.Pixels, w, h, (p.Roll, p.Pitch, p.Yaw), tilt);
+                view.Publish(view.Target.Pixels, w, h, (p.Roll, p.Pitch, p.Yaw), tilt, credit);
             else
-                view.Publish(null, w, h, (p.Roll, p.Pitch, p.Yaw), tilt);
+                view.Publish(null, w, h, (p.Roll, p.Pitch, p.Yaw), tilt, credit);
         }
+    }
+
+    /// <summary>
+    /// Hands the vehicle's place and the drawn ground to the building layer, uploads its new meshes
+    /// (a couple per frame, so arriving tiles never stall a frame) and frees the ones it dropped.
+    /// </summary>
+    private SceneRenderer.BuildingDraw UpdateBuildings(SceneRenderer renderer, VehiclePose p)
+    {
+        var layer = Buildings;
+        if (layer == null)
+            return default;
+
+        // the ground is the near patch as drawn (finer than the DEM tiles), then the far patch
+        var near = _near?.Patch;
+        if (near != null && !ReferenceEquals(_buildingGround?.Key, near))
+        {
+            var far = _far?.Patch;
+            var terrain = Terrain;
+            _buildingGround = new BuildingGround
+            {
+                Key = near,
+                Drape = near.Drape,
+                HeightAt = (lat, lng) =>
+                {
+                    var (e, n) = near.Frame.ToLocal(lat, lng);
+                    if (near.HeightAt(e, n) is { } h)
+                        return h;
+                    if (far != null && far.Frame.ToLocal(lat, lng) is var (fe, fn) && far.HeightAt(fe, fn) is { } fh)
+                        return fh;
+                    return terrain.HeightAt(lat, lng, PatchSpec.Near.DemZoom);
+                },
+            };
+        }
+
+        // within the detailed terrain only: further out the coarse heights would float or bury them
+        var limit = near?.Spec.Half ?? HighresDistance;
+        layer.Update(p.Lat, p.Lng, _buildingGround, limit);
+
+        var version = layer.Version;
+        if (version != _buildingsVersion)
+        {
+            var meshes = layer.Meshes;
+            var pending = false;
+            foreach (var key in _gpuBuildings.Keys.ToArray())
+            {
+                if (!meshes.ContainsKey(key))
+                {
+                    renderer.Free(_gpuBuildings[key]);
+                    _gpuBuildings.Remove(key);
+                }
+            }
+
+            var uploads = 0;
+            foreach (var (key, mesh) in meshes)
+            {
+                if (_gpuBuildings.TryGetValue(key, out var g) && ReferenceEquals(g.Mesh, mesh))
+                    continue;
+                if (uploads++ >= BuildingUploadsPerFrame)
+                {
+                    pending = true;
+                    break;
+                }
+
+                renderer.Free(g);
+                _gpuBuildings[key] = renderer.Upload(mesh);
+            }
+
+            if (!pending)
+                _buildingsVersion = version;
+        }
+
+        if (_gpuBuildings.Count == 0 || !layer.Enabled)
+            return default;
+        var here = new LocalFrame(p.Lat, p.Lng);
+        var tiles = new List<(SceneRenderer.GpuBuildings, Vector3)>(_gpuBuildings.Count);
+        foreach (var g in _gpuBuildings.Values)
+        {
+            var (e, n) = here.ToLocal(g.Mesh.Frame.Lat, g.Mesh.Frame.Lng);
+            tiles.Add((g, new Vector3((float)e, 0, (float)-n)));
+        }
+
+        return new SceneRenderer.BuildingDraw(tiles, _near, (float)Math.Min(layer.Distance, limit));
     }
 
     private float? GroundAt(Vector3 local, VehiclePose p)

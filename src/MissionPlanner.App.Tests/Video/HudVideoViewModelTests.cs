@@ -471,6 +471,33 @@ public sealed class FpvCameraTests
     }
 
     [TestMethod]
+    public void TheThreeDDataSelectorSwitchesOpenStreetMapBuildingsAndPersists()
+    {
+        var vm = Create(out var store);
+        var layer = SyntheticScene.For(vm.Services).Buildings!;
+        Assert.AreEqual(ThreeDDataSource.TerrainOnly, vm.DataSource, "terrain only by default");
+        Assert.IsFalse(layer.Enabled);
+
+        var dialog = new FpvCameraViewModel(vm);
+        dialog.SelectedDataSource = dialog.DataSources.Single(c => c.Value == ThreeDDataSource.OsmBuildings);
+        dialog.BuildingsKm = 2.5;
+        Assert.IsTrue(layer.Enabled);
+        Assert.AreEqual(2500, layer.Distance);
+        Assert.AreEqual("OsmBuildings", store.Get(HudVideoViewModel.DataSourceKey));
+
+        using var reloaded = new HudVideoViewModel(new VideoTestUi().CreateServices(), store, new FakeVideoStream());
+        Assert.AreEqual(ThreeDDataSource.OsmBuildings, reloaded.DataSource);
+        Assert.IsTrue(SyntheticScene.For(reloaded.Services).Buildings!.Enabled);
+
+        dialog.SelectedDataSource = dialog.DataSources.Single(c => c.Value == ThreeDDataSource.Cesium);
+        Assert.IsFalse(layer.Enabled, "Cesium brings its own buildings");
+        dialog.CancelCommand.Execute(null);
+        Assert.AreEqual(ThreeDDataSource.TerrainOnly, vm.DataSource);
+        Assert.IsFalse(layer.Enabled);
+        Assert.AreEqual(Core.Synthetic.Buildings.BuildingLayer.DefaultDistance, layer.Distance);
+    }
+
+    [TestMethod]
     public void DrawingDistanceAppliesToTheScenePersistsAndCanBeCancelledOrReset()
     {
         var vm = Create(out var store);

@@ -147,9 +147,9 @@
           <CheckBox Grid.Row="9" Grid.Column="1" Content="{l:Tr 'No RC receiver'}" IsChecked="{Binding NoRcReceiver}" />
           <TextBlock Grid.Row="10" Grid.Column="1" Classes="muted" FontSize="12" Margin="28,0,0,6" TextWrapping="Wrap"
                      Text="{l:Tr 'For vehicles flown without an RC receiver: no \'No RC Receiver\' warning on the HUD.'}" />
-          <CheckBox Grid.Row="11" Grid.Column="1" Content="{l:Tr 'Confirm parameter changes before writing'}" IsChecked="{Binding ConfirmParamWrites}" />
+          <CheckBox Grid.Row="11" Grid.Column="1" Content="{l:Tr 'Ask before writing parameters'}" IsChecked="{Binding ConfirmParamWrites}" />
           <TextBlock Grid.Row="12" Grid.Column="1" Classes="muted" FontSize="12" Margin="28,0,0,0" TextWrapping="Wrap"
-                     Text="{l:Tr 'The full parameter list and tree show the changes and ask before Write Params. Switched off by ticking Don\'t ask again in that question.'}" />
+                     Text="{l:Tr 'The parameter pages list the changes and ask before writing them, and the setup pages ask before changing a setting. Off: written straight away. Warnings (out of range, large tuning changes) are still shown.'}" />
         </Grid>
       </Border>
 

@@ -225,7 +225,7 @@ public static class EnvironmentModel
     /// <summary>Direct sunlight colour × intensity: 0.4 white by day, warm and weak near the horizon, none below it.</summary>
     public static Vector3 SunLight(double sunElevation)
     {
-        var intensity = 0.4f * SmoothStep(-1.5f, 12f, (float)sunElevation);
+        var intensity = 0.4f * SmoothStep(-1f, 6f, (float)sunElevation);
         var warm = SmoothStep(0, 25, (float)sunElevation);
         return Vector3.Lerp(new Vector3(1f, 0.56f, 0.3f), Vector3.One, warm) * intensity;
     }

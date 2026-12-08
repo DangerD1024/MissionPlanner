@@ -146,6 +146,16 @@ public sealed class ChaseView3D : Control
         if (message != null)
             DrawLabel(ctx, message, new Point(14, 14), 13);
         DrawLabel(ctx, L.Tr("Drag to orbit · wheel to zoom · double-click: follow behind the vehicle"), new Point(10, Bounds.Height - 30), 11);
+
+        // the map data's licence asks for its credit wherever it is shown
+        if (_bitmap != null && _view?.FrameAttribution is { } credit)
+        {
+            var t = new FormattedText(credit, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, 10, Brushes.White);
+            // above the hint when the panel is too narrow for both on one line
+            var y = Bounds.Width < 640 ? Bounds.Height - 52 : Bounds.Height - 30;
+            DrawLabel(ctx, credit, new Point(Bounds.Width - t.Width - 10, y), 10);
+        }
+
         DrawReadout(ctx);
     }
 

@@ -164,7 +164,7 @@ public class AtmosphereRenderTests
     }
 
     /// <summary>A minimal PNG (8-bit RGB) of BGRA rows.</summary>
-    private static byte[] Png(byte[] bgra, int w, int h)
+    internal static byte[] Png(byte[] bgra, int w, int h)
     {
         var raw = new byte[h * (w * 3 + 1)];
         for (var y = 0; y < h; y++)

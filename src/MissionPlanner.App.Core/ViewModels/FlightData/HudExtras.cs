@@ -63,7 +63,7 @@ public static class HudOptions
 /// <summary>One user item on the HUD: a telemetry value with its label and unit.</summary>
 public sealed record HudUserItem(string Name, string Label, string Unit);
 
-/// <summary>The "HUD items…" dialog: ground colour, cell count and user items.</summary>
+/// <summary>The "HUD items…" dialog: theme, ground colour, cell count and user items.</summary>
 public sealed partial class HudOptionsViewModel : PageViewModel, IDialogPage
 {
     public HudOptionsViewModel()
@@ -71,6 +71,7 @@ public sealed partial class HudOptionsViewModel : PageViewModel, IDialogPage
     {
         _cellCount = HudOptions.CellCount;
         _selectedGround = Grounds.FirstOrDefault(g => g.Color == HudOptions.GroundColor) ?? Grounds[0];
+        _selectedTheme = HudThemes.Current;
         foreach (var name in HudOptions.UserItems)
         {
             var f = QuickValueCatalog.Describe(name);
@@ -94,6 +95,12 @@ public sealed partial class HudOptionsViewModel : PageViewModel, IDialogPage
 
     [ObservableProperty]
     private decimal _cellCount;
+
+    /// <summary>The HUD's look (<see cref="HudThemes"/>); applied on Save.</summary>
+    public IReadOnlyList<HudTheme> Themes { get; } = HudThemes.All;
+
+    [ObservableProperty]
+    private HudTheme _selectedTheme;
 
     public ObservableCollection<HudUserItem> Items { get; } = new();
 
@@ -133,6 +140,7 @@ public sealed partial class HudOptionsViewModel : PageViewModel, IDialogPage
         HudOptions.GroundColor = SelectedGround.Color;
         HudOptions.CellCount = (int)CellCount;
         HudOptions.UserItems = Items.Select(i => i.Name).ToList();
+        HudThemes.Current = SelectedTheme;
         Settings.Instance.Save();
         HudOptions.RaiseChanged();
         CloseRequested?.Invoke(this, true);
