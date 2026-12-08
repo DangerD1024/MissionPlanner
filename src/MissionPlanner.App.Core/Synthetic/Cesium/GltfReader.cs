@@ -17,6 +17,9 @@ namespace MissionPlanner.App.Core.Synthetic.Cesium;
 /// </summary>
 public static class GltfReader
 {
+    /// <summary>Image types met so far ("image/jpeg", "image/webp (not decoded)"…), counted: what the data uses.</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> ImageTypes = new();
+
     /// <summary>Content of a tile in ECEF: <paramref name="tileTransform"/> is the tile's accumulated transform.</summary>
     public static List<GeoMesh> ReadContent(ReadOnlySpan<byte> data, D4 tileTransform, bool yUp = true)
     {
@@ -461,14 +464,24 @@ public static class GltfReader
             {
                 var img = Arr("images", index);
                 byte[]? bytes = null;
+                var mime = img.TryGetProperty("mimeType", out var mt) ? mt.GetString() ?? "?" : "?";
                 if (img.TryGetProperty("bufferView", out var bv))
                     bytes = BufferView(bv.GetInt32()).ToArray();
                 else if (img.TryGetProperty("uri", out var uri) && uri.GetString() is { } u && u.StartsWith("data:", StringComparison.Ordinal))
                     bytes = Convert.FromBase64String(u[(u.IndexOf(',') + 1)..]);
                 if (bytes != null)
                 {
-                    var decoded = ImageResult.FromMemory(bytes, ColorComponents.RedGreenBlueAlpha);
-                    result = new MeshTexture(decoded.Data, decoded.Width, decoded.Height);
+                    try
+                    {
+                        var decoded = ImageResult.FromMemory(bytes, ColorComponents.RedGreenBlueAlpha);
+                        result = new MeshTexture(decoded.Data, decoded.Width, decoded.Height);
+                        ImageTypes.AddOrUpdate(mime, 1, (_, n) => n + 1);
+                    }
+                    catch (Exception)
+                    {
+                        ImageTypes.AddOrUpdate(mime + " (not decoded)", 1, (_, n) => n + 1);
+                        throw;
+                    }
                 }
             }
             catch (Exception)

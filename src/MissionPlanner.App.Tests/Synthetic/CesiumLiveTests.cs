@@ -101,8 +101,91 @@ public class CesiumLiveTests
         var drawn = Settle(tiles, Above(-33.8568, 151.2153, 400), 150);
         var meshes = drawn.SelectMany(t => t.Meshes!).ToList();
         Console.WriteLine($"{drawn.Count} tiles, {meshes.Sum(m => m.VertexCount)} vertices, {fetcher.NetworkRequests} requests; © {Tileset.Copyrights(drawn)}");
+        Console.WriteLine("images: " + string.Join(", ", GltfReader.ImageTypes.Select(kv => $"{kv.Key} ×{kv.Value}")));
         Assert.IsTrue(meshes.Count > 0);
         Assert.IsTrue(meshes.Any(m => m.Parts.Any(p => p.Texture >= 0)), "textured photogrammetry (JPEG decoded)");
         StringAssert.Contains(Tileset.Copyrights(drawn), "Google");
+    }
+
+    // ---- rendered off screen, saved as PNG (render-output/ next to the tests) --------------------
+
+    [TestMethod]
+    [Timeout(180000, CooperativeCancellation = true)]
+    public void RendersGooglePhotorealisticOverSydney() =>
+        // south of the Opera House, looking north across Circular Quay to the Harbour Bridge
+        RenderLive(CesiumBuildings.Photorealistic, -33.8618, 151.2135, 140, "live-google-sydney");
+
+    [TestMethod]
+    [Timeout(180000, CooperativeCancellation = true)]
+    public void RendersWorldTerrainWithOsmBuildingsOverZurich() =>
+        // above Zurich's old town, looking north over the Limmat towards the hills
+        RenderLive(CesiumBuildings.OsmBuildings, 47.3690, 8.5410, 620, "live-terrain-osm-zurich");
+
+    private static void RenderLive(CesiumBuildings buildings, double lat, double lng, double altMsl, string name)
+    {
+        var token = Token();
+        var root = Path.Combine(TestEnvironment.DataRoot, "cesium-live-" + Guid.NewGuid().ToString("N"));
+        var scene = new SyntheticScene(new TerrainSource(Path.Combine(root, "terrain")))
+        {
+            TileCacheDirectory = Path.Combine(root, "tiles"),
+            Data = new ThreeDDataConfig(ThreeDDataSource.Cesium, token, buildings),
+        };
+        const int w = 960, h = 540;
+        using var view = scene.Acquire(SyntheticViewKind.Chase);
+        view.Width = w;
+        view.Height = h;
+        view.OrbitHeading = 0;
+        view.OrbitElevation = 22;
+        view.Distance = 300;
+        var pose = new VehiclePose(lat, lng, altMsl, 0, 0, 0, 0, 0, 0, true, true, VehicleShape.Multirotor, altMsl - 100);
+        byte[]? last = null;
+        long seq = 0;
+        var started = DateTime.UtcNow;
+        var quietSince = DateTime.MaxValue;
+        string? credit = null;
+        while (DateTime.UtcNow - started < TimeSpan.FromSeconds(120))
+        {
+            scene.UpdatePose(pose);
+            Thread.Sleep(50);
+            if (scene.Error != null)
+                Assert.Inconclusive(scene.Error);
+            if (view.Frames.TryRead(ref seq, (px, fw, fh, stride) => last = px[..(fh * stride)]))
+                credit = view.FrameAttribution ?? credit;
+            var quiet = !scene.CesiumBusy && scene.DataStatus == null && last != null;
+            if (!quiet)
+                quietSince = DateTime.MaxValue;
+            else if (quietSince == DateTime.MaxValue)
+                quietSince = DateTime.UtcNow;
+            // everything in and settled for two seconds
+            if (DateTime.UtcNow - started > TimeSpan.FromSeconds(5) && DateTime.UtcNow - quietSince > TimeSpan.FromSeconds(2))
+                break;
+        }
+
+        Assert.IsNotNull(last, "no frame");
+        var dir = Path.Combine(AppContext.BaseDirectory, "render-output");
+        Directory.CreateDirectory(dir);
+        using (var bmp = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(w, h, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Opaque)))
+        {
+            System.Runtime.InteropServices.Marshal.Copy(last, 0, bmp.GetPixels(), w * h * 4);
+            using var image = SkiaSharp.SKImage.FromBitmap(bmp);
+            File.WriteAllBytes(Path.Combine(dir, name + ".png"), image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100).ToArray());
+        }
+
+        Console.WriteLine($"{name}: {(DateTime.UtcNow - started).TotalSeconds:0} s, status: {scene.DataStatus ?? "none"}, credit: {credit}");
+        Console.WriteLine("images: " + string.Join(", ", GltfReader.ImageTypes.Select(kv => $"{kv.Key} ×{kv.Value}")));
+        Assert.IsNull(scene.DataStatus, scene.DataStatus);
+        Assert.IsNotNull(credit, "credits shown with the frame");
+        // a real scene has detail: the lower half is not one flat colour
+        var lum = new List<int>();
+        for (var y = h / 2; y < h; y += 7)
+        for (var x = 0; x < w; x += 7)
+        {
+            var i = (y * w + x) * 4;
+            lum.Add(last[i] + last[i + 1] + last[i + 2]);
+        }
+
+        var mean = lum.Average();
+        var sd = Math.Sqrt(lum.Average(v => (v - mean) * (v - mean)));
+        Assert.IsTrue(sd > 15, $"lower half too uniform (sd {sd:0.0})");
     }
 }

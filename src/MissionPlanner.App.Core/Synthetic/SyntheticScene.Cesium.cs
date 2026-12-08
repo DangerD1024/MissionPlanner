@@ -29,6 +29,9 @@ public sealed partial class SyntheticScene
     /// <summary>Folder of the short-lived tile cache (kept only as long as the servers' cache headers allow).</summary>
     public string? TileCacheDirectory { get; set; }
 
+    /// <summary>The Cesium pass is still opening or streaming tiles (tests wait for it).</summary>
+    internal bool CesiumBusy => _cesium?.Busy == true;
+
     /// <summary>Tests hand in a fake network.</summary>
     internal ITileFetcher? TileFetcher { get; set; }
 

@@ -43,7 +43,10 @@ public sealed class BingImagery
         if (string.IsNullOrEmpty(template))
             return null;
         var subs = res.TryGetProperty("imageUrlSubdomains", out var s) ? s.EnumerateArray().Select(x => x.GetString() ?? "").ToArray() : Array.Empty<string>();
-        var attributions = e.Attributions.Count > 0 ? e.Attributions : new[] { "© Microsoft (Bing Maps)" };
+        // ion's Bing credit is mostly a logo picture: name the provider in words as well
+        var attributions = e.Attributions.Any(a => a.Contains("Microsoft", StringComparison.OrdinalIgnoreCase))
+            ? e.Attributions
+            : e.Attributions.Append("Bing Maps © Microsoft").ToList();
         return new BingImagery(fetcher, template, subs, attributions);
     }
 
