@@ -102,16 +102,20 @@ public sealed record MissionOverlay
         TrackPoint? home = vehicleHome ?? (store.HomeSet && (store.HomeLat != 0 || store.HomeLng != 0)
             ? new TrackPoint(store.HomeLat, store.HomeLng)
             : null);
-        // nothing planned here (a log being replayed, or a mission another GCS wrote): the mission the
-        // vehicle reported on the link, as Mission Planner's DATA map shows it
-        var mission = store.Mission.Count == 0 && vehicleMission is { Count: > 0 }
-            ? vehicleMission
-            : store.Mission.Select(Plain).ToList();
-        return Build(home, mission, store.Fence.Select(Plain).ToList(), store.Rally.Select(Plain).ToList()) with
+        return Build(home, MissionShown(store, vehicleMission), store.Fence.Select(Plain).ToList(), store.Rally.Select(Plain).ToList()) with
         {
             WaypointRadius = waypointRadius > 0 ? waypointRadius : 0,
         };
     }
+
+    /// <summary>
+    /// The mission the DATA map shows: the plan, or with nothing planned here (a log being replayed, or a
+    /// mission another GCS wrote) the mission the vehicle reported on the link, as Mission Planner's DATA map.
+    /// </summary>
+    public static IReadOnlyList<PlanItem> MissionShown(MissionStore store, IReadOnlyList<PlanItem>? vehicleMission) =>
+        store.Mission.Count == 0 && vehicleMission is { Count: > 0 }
+            ? vehicleMission
+            : store.Mission.Select(Plain).ToList();
 
     /// <summary>
     /// The mission items the link saw (MAV.wps: filled whenever the mission goes over the link, also

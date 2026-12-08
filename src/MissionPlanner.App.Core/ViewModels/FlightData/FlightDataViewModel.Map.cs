@@ -180,13 +180,15 @@ public sealed partial class FlightDataViewModel
         if (_missionDirty)
         {
             _missionDirty = false;
+            var vehicleMission = MissionOverlay.VehicleMission(wps);
             m.Mission = MissionOverlay.Build(Services.Mission, m.HasHome ? new TrackPoint(m.HomeLat, m.HomeLng) : null,
-                MissionOverlay.VehicleMission(wps), radius);
-            RebuildMissionProgress();
+                vehicleMission, radius);
+            // the distance bar follows the same route
+            _missionRoute = MissionProgress.Route(m.Mission.Home, MissionOverlay.MissionShown(Services.Mission, vehicleMission));
             c = true;
         }
 
-        UpdateMapInfo(cs);
+        UpdateMapInfo(vehicle, cs);
 
         if (c)
             m.Version++;
@@ -401,6 +403,37 @@ public sealed partial class FlightDataViewModel
     /// <summary>Asks for the guided altitude, remembers it, then flies to the point.</summary>
     public Task FlyToHereAltAsync(double lat, double lng) => FlyToAsync(lat, lng, askAltitude: true);
 
+    /// <summary>
+    /// A double-click (double-tap) on the map: Fly To Here, once the target is confirmed (Map settings can
+    /// turn it off). Nothing happens without a vehicle to command, on a map item, or with Ctrl held
+    /// (Ctrl+click has flown there already).
+    /// </summary>
+    public async Task FlyToHereOnDoubleClickAsync(double lat, double lng, bool ctrlHeld, bool onItem)
+    {
+        if (!MapDoubleClickFlyTo.Wanted(Maps.MapOptions.DoubleClickFlyTo, CanCommand, ctrlHeld, onItem))
+            return;
+
+        var vehicle = Services.Session.Vehicle;
+        if (vehicle.GuidedMode.z == 0 && !await AskGuidedAltitudeAsync(vehicle))
+            return;
+
+        var alt = vehicle.GuidedMode.z * CurrentState.multiplieralt;
+        var text = MapDoubleClickFlyTo.ConfirmText(lat, lng, alt, Units.Altitude, L.Tr(GuidedReference((MAVLink.MAV_FRAME)vehicle.GuidedMode.frame)));
+        if (!await Services.Dialogs.ConfirmAsync("Fly To Here", text, "Fly there"))
+            return;
+
+        // the link may have gone while the question was open: FlyToAsync checks again
+        await FlyToAsync(lat, lng, askAltitude: false);
+    }
+
+    /// <summary>What a guided altitude is measured from, for the prompts.</summary>
+    private static string GuidedReference(MAVLink.MAV_FRAME frame) => frame switch
+    {
+        MAVLink.MAV_FRAME.GLOBAL or MAVLink.MAV_FRAME.GLOBAL_INT => L.N("above sea level"),
+        MAVLink.MAV_FRAME.GLOBAL_TERRAIN_ALT or MAVLink.MAV_FRAME.GLOBAL_TERRAIN_ALT_INT => L.N("above terrain"),
+        _ => L.N("above home"),
+    };
+
     private async Task FlyToAsync(double lat, double lng, bool askAltitude)
     {
         if (!CheckCanCommand())
@@ -447,12 +480,7 @@ public sealed partial class FlightDataViewModel
             ? saved
             : ((cs.firmware == Firmwares.ArduCopter2 ? 10 : 100) * CurrentState.multiplieralt).ToString("0", CultureInfo.InvariantCulture);
 
-        var reference = frame switch
-        {
-            MAVLink.MAV_FRAME.GLOBAL or MAVLink.MAV_FRAME.GLOBAL_INT => "above sea level",
-            MAVLink.MAV_FRAME.GLOBAL_TERRAIN_ALT or MAVLink.MAV_FRAME.GLOBAL_TERRAIN_ALT_INT => "above terrain",
-            _ => "above home",
-        };
+        var reference = GuidedReference(frame);
         var answer = await Services.Dialogs.PromptAsync("Fly To Here Alt", L.Format("Guided mode altitude ({0}, {1})", Units.Altitude, reference), initial);
         if (answer == null)
             return false;
@@ -584,5 +612,25 @@ public sealed partial class FlightDataViewModel
         Settings.Instance["maplast_lat"] = CenterLat.ToString("0.0000000", inv);
         Settings.Instance["maplast_lng"] = CenterLng.ToString("0.0000000", inv);
         Settings.Instance["maplast_zoom"] = Zoom.ToString(inv);
+    }
+}
+
+/// <summary>Double-click (double-tap) on the DATA map flies there: when it applies, and the question asked first.</summary>
+public static class MapDoubleClickFlyTo
+{
+    /// <summary>
+    /// Whether a double-click asks to fly there: switched on (Map settings), a vehicle to command,
+    /// not on a map item (aircraft, POI...), and not with Ctrl held (Ctrl+click flies there already).
+    /// </summary>
+    public static bool Wanted(bool enabled, bool canCommand, bool ctrlHeld, bool onItem) =>
+        enabled && canCommand && !ctrlHeld && !onItem;
+
+    /// <summary>"Fly to -35.363262, 149.165237 at 100 m above home?" (the reference already translated).</summary>
+    public static string ConfirmText(double lat, double lng, double alt, string altUnit, string reference)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        return L.Format("Fly to {0}, {1} at {2} {3}?",
+            lat.ToString("0.000000", inv), lng.ToString("0.000000", inv),
+            alt.ToString("0.#", inv) + " " + altUnit, reference);
     }
 }

@@ -39,6 +39,14 @@ public sealed partial class MapSettingsViewModel : PageViewModel, IDialogPage
         new(nameof(GMap.NET.AccessMode.CacheOnly), L.N("Cache only (offline)")),
     ];
 
+    /// <summary>When the DATA map shows the mission distance bar.</summary>
+    public static IReadOnlyList<UnitChoice> MissionBarModes { get; } =
+    [
+        new(nameof(Maps.MissionBarMode.InAuto), L.N("In Auto mode")),
+        new(nameof(Maps.MissionBarMode.Always), L.N("Whenever there is a mission")),
+        new(nameof(Maps.MissionBarMode.Off), L.N("Off")),
+    ];
+
     private readonly bool _loading = true;
 
     public MapSettingsViewModel(AppServices services)
@@ -65,6 +73,9 @@ public sealed partial class MapSettingsViewModel : PageViewModel, IDialogPage
         var upscale = MapOptions.UpscaleQuality.ToString();
         _upscaleMode = UpscaleModes.FirstOrDefault(m => m.Key == upscale) ?? UpscaleModes[0];
         _lineLength = MapOptions.LineLength;
+        var bar = MapOptions.MissionBar.ToString();
+        _missionBarMode = MissionBarModes.FirstOrDefault(m => m.Key == bar) ?? MissionBarModes[0];
+        _doubleClickFlyTo = MapOptions.DoubleClickFlyTo;
         _loading = false;
     }
 
@@ -171,6 +182,24 @@ public sealed partial class MapSettingsViewModel : PageViewModel, IDialogPage
         if (value is { } v && v >= MapOptions.MinLineLength && v <= MapOptions.MaxLineLength)
             Store(MapOptions.LineLengthKey, ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture));
     }
+
+    // ---- DATA map --------------------------------------------------------------------------------
+
+    /// <summary>Mission Planner's distance bar along the top of the DATA map: in Auto, whenever there is a mission, or off.</summary>
+    [ObservableProperty]
+    private UnitChoice _missionBarMode;
+
+    partial void OnMissionBarModeChanged(UnitChoice value)
+    {
+        if (value != null)
+            Store(MapOptions.MissionBarKey, value.Key);
+    }
+
+    /// <summary>Double-click (double-tap) on the DATA map: Fly To Here, after a confirmation.</summary>
+    [ObservableProperty]
+    private bool _doubleClickFlyTo;
+
+    partial void OnDoubleClickFlyToChanged(bool value) => Store(MapOptions.DoubleClickFlyToKey, value.ToString());
 
     // ---- helpers --------------------------------------------------------------------------------
 
