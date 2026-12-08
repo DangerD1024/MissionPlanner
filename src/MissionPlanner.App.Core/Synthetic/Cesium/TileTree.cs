@@ -185,7 +185,10 @@ public abstract class TileTree : IDisposable
             return false;
         }
 
-        var refine = t.Children.Count > 0 && (sse > MaxScreenSpaceError || t.IsExternalTileset);
+        // REPLACE: a child that can never load (404, broken data) would leave a hole, so the tile itself stays
+        // the finest there (ADD: a broken child just adds nothing)
+        var refine = t.Children.Count > 0 && (sse > MaxScreenSpaceError || t.IsExternalTileset) &&
+                     (t.RefineAdd || !t.HasContent || t.IsExternalTileset || !t.Children.Any(IsBroken));
         if (!refine)
             return Ready(t, draw);
 
@@ -214,15 +217,23 @@ public abstract class TileTree : IDisposable
                 return true;
             }
 
-            Want(t);
+            // loaded but never drawn yet (it was refined straight away): onto the GPU, so it can stand in
+            // for its children until they are all there, instead of a hole down to a drawable ancestor
+            if (t.State == TileContentState.Ready)
+                UploadWanted.Add(t);
+            else
+                Want(t);
         }
 
         return false;
     }
 
+    /// <summary>Failed for good (missing, broken): retrying will not help.</summary>
+    private static bool IsBroken(TileNode t) => t.State == TileContentState.Failed && t.RetryAt <= 0;
+
     private bool Ready(TileNode t, List<TileNode> draw)
     {
-        if (!t.HasContent || t.IsExternalTileset)
+        if (!t.HasContent || t.IsExternalTileset || IsBroken(t))
             return true;
         if (t.Drawable)
         {

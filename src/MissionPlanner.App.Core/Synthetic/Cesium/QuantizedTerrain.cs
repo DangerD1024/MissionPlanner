@@ -3,8 +3,15 @@ using System.Text.Json;
 
 namespace MissionPlanner.App.Core.Synthetic.Cesium;
 
+/// <summary>
+/// What a terrain tile asks of its imagery: its key, whether no finer terrain exists below it (its imagery is
+/// then all the detail there will be, so it is worth more pixels) and how urgent it is (the tile's
+/// screen-space error: nearest first).
+/// </summary>
+public readonly record struct TerrainImageryRequest(GeoTileKey Key, bool Deepest, double Priority);
+
 /// <summary>Imagery for a terrain tile's rectangle (degrees), stitched into one picture; null: plain ground.</summary>
-public delegate Task<DrapeImage?> TerrainImagery(GeoTileKey key, CancellationToken cancel);
+public delegate Task<DrapeImage?> TerrainImagery(TerrainImageryRequest request, CancellationToken cancel);
 
 /// <summary>
 /// Quantized-mesh terrain (Cesium World Terrain): layer.json (tile URL template, version, extensions,
@@ -23,6 +30,7 @@ public sealed class QuantizedTerrain : TileTree
     private string _extensions = "";
     private int _maxLevel = 20;
     private int _knownLevels;
+    private int _metadataAvailability;
 
     public QuantizedTerrain(ITileResource resource, TerrainImagery? imagery)
     {
@@ -61,6 +69,8 @@ public sealed class QuantizedTerrain : TileTree
             _version = v.GetString() ?? _version;
         if (l.TryGetProperty("maxzoom", out var mz))
             _maxLevel = mz.GetInt32();
+        if (l.TryGetProperty("metadataAvailability", out var ma) && ma.TryGetInt32(out var levels))
+            _metadataAvailability = levels;
         if (l.TryGetProperty("extensions", out var ext))
         {
             // the water mask is not drawn: not asked for
@@ -108,33 +118,47 @@ public sealed class QuantizedTerrain : TileTree
         return _extensions.Length > 0 ? TileUris.WithQuery(url, "extensions", _extensions) : url;
     }
 
-    /// <summary>Whether a tile exists: by the ranges known (layer.json, tile metadata); unknown levels are tried.</summary>
+    /// <summary>
+    /// Whether a tile exists. Its level is known from layer.json (the levels it lists) or from the metadata of an
+    /// ancestor that has loaded (each describes the next levels of its own subtree, <c>metadataAvailability</c>
+    /// of them): then only the ranges listed say yes. A level described with no ranges there means none exist
+    /// (Cesium World Terrain stops at level 15 in many places, its level 16 tiles answer 404); only levels
+    /// nothing has described are tried.
+    /// </summary>
     public bool IsAvailable(GeoTileKey k)
     {
         if (k.Level > _maxLevel)
             return false;
         lock (_gate)
         {
-            var levelKnown = false;
             foreach (var r in _available)
             {
-                if (r.Level != k.Level)
-                    continue;
-                levelKnown = true;
-                if (k.X >= r.StartX && k.X <= r.EndX && k.Y >= r.StartY && k.Y <= r.EndY)
+                if (r.Level == k.Level && k.X >= r.StartX && k.X <= r.EndX && k.Y >= r.StartY && k.Y <= r.EndY)
                     return true;
             }
 
-            return !levelKnown && k.Level >= _knownLevels && !_metadataLevels.Contains(k.Level);
+            if (k.Level < _knownLevels)
+                return false;
+            foreach (var (src, levels) in _described)
+            {
+                var d = k.Level - src.Level;
+                if (d >= 1 && d <= levels && k.X >> d == src.X && k.Y >> d == src.Y)
+                    return false;
+            }
+
+            return true;
         }
     }
 
-    private readonly HashSet<int> _metadataLevels = new();
+    /// <summary>Tiles whose metadata described their subtree, and how many levels down.</summary>
+    private readonly List<(GeoTileKey Source, int Levels)> _described = new();
 
     protected override async Task<TileLoad> LoadContentAsync(TileNode tile, CancellationToken cancel)
     {
         var key = tile.TerrainKey!.Value;
-        var imageryTask = _imagery?.Invoke(key, cancel) ?? Task.FromResult<DrapeImage?>(null);
+        // imagery downloads alongside the mesh, as urgent as the tile
+        var deepest = !key.Children.All(IsAvailable);
+        var imageryTask = _imagery?.Invoke(new TerrainImageryRequest(key, deepest, tile.Priority), cancel) ?? Task.FromResult<DrapeImage?>(null);
         var r = await _resource.GetAsync(tile.Content!, Accept, tile.Priority, cancel).ConfigureAwait(false);
         if (!r.Ok)
             throw Tileset.Failure(r, tile.Content!);
@@ -149,8 +173,10 @@ public sealed class QuantizedTerrain : TileTree
                 {
                     // this tile's metadata covers its own subtree only: keep ranges, levels it describes are known there
                     _available.AddRange(ranges);
-                    foreach (var rg in ranges)
-                        _metadataLevels.Add(rg.Level);
+                    // it speaks for metadataAvailability levels even when it lists fewer (none deeper there)
+                    var levels = Math.Max(av.ValueKind == JsonValueKind.Array ? av.GetArrayLength() : 0, _metadataAvailability);
+                    if (levels > 0)
+                        _described.Add((key, levels));
                 }
             }
         }
