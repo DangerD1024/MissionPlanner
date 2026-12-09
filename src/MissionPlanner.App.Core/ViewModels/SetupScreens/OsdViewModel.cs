@@ -71,8 +71,10 @@ public sealed partial class OsdScreenViewModel : ObservableObject
 /// <summary>
 /// OSD (ConfigHWOSD + ConfigOSD): OSD type and general settings, each screen's settings, and a
 /// layout editor where the elements are switched on and dragged into place on the character grid.
-/// Settings write as they change; layout edits are held until Write (and, as in Mission Planner,
-/// written on leaving the page unless that is switched off).
+/// Settings write as they change, and so does the layout: an element is written when it is let go, a
+/// switch or a typed position a moment later (<see cref="WriteAtOnce"/>). With that off, layout edits
+/// are held until Write (and, as in Mission Planner, written on leaving the page unless that is
+/// switched off too).
 /// </summary>
 public sealed partial class OsdViewModel : HardwarePageViewModel
 {
@@ -129,6 +131,81 @@ public sealed partial class OsdViewModel : HardwarePageViewModel
 
     [ObservableProperty]
     private bool _autoWriteOnLeave = true;
+
+    /// <summary>Kept in the settings.</summary>
+    public const string WriteAtOnceKey = "next_osd_write_at_once";
+
+    /// <summary>Pause after the last layout change before it is written (a nudge with the keys, a typed number).</summary>
+    public static TimeSpan WritePause { get; set; } = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>Layout changes go to the vehicle as they are made, without the Write button.</summary>
+    [ObservableProperty]
+    private bool _writeAtOnce = MissionPlanner.Utilities.Settings.Instance.GetBoolean(WriteAtOnceKey, true);
+
+    partial void OnWriteAtOnceChanged(bool value)
+    {
+        try
+        {
+            MissionPlanner.Utilities.Settings.Instance[WriteAtOnceKey] = value.ToString();
+            MissionPlanner.Utilities.Settings.Instance.Save();
+        }
+        catch (Exception)
+        {
+            // not saved: for this run only
+        }
+
+        if (value)
+            ScheduleWrite();
+        else
+            _pendingWrite?.Cancel();
+    }
+
+    /// <summary>The layout editor holds an element: nothing is written until it is let go.</summary>
+    [ObservableProperty]
+    private bool _isMoving;
+
+    partial void OnIsMovingChanged(bool value)
+    {
+        if (!value)
+            ScheduleWrite(TimeSpan.Zero);
+    }
+
+    private CancellationTokenSource? _pendingWrite;
+    private bool _writing;
+
+    /// <summary>Writes the layout changes after a pause, starting over at each further change.</summary>
+    private void ScheduleWrite(TimeSpan? pause = null)
+    {
+        _pendingWrite?.Cancel();
+        if (!WriteAtOnce || IsMoving || !HasChanges || !Services.Session.IsConnected)
+            return;
+        var cts = _pendingWrite = new CancellationTokenSource();
+        _ = WriteAfterAsync(pause ?? WritePause, cts.Token);
+    }
+
+    private async Task WriteAfterAsync(TimeSpan pause, CancellationToken cancel)
+    {
+        try
+        {
+            if (pause > TimeSpan.Zero)
+                await Task.Delay(pause, cancel);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (cancel.IsCancellationRequested || IsMoving)
+            return;
+        if (_writing)
+        {
+            // one write at a time: what changed meanwhile goes with the next
+            ScheduleWrite();
+            return;
+        }
+
+        await WriteLayoutAsync(silent: true);
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasChanges))]
@@ -215,7 +292,11 @@ public sealed partial class OsdViewModel : HardwarePageViewModel
         SelectedGrid = Grids.FirstOrDefault(g => g.Grid == grid) ?? Grids[0];
     }
 
-    private void OnItemsChanged(object? sender, EventArgs e) => Count();
+    private void OnItemsChanged(object? sender, EventArgs e)
+    {
+        Count();
+        ScheduleWrite();
+    }
 
     private void Count() => ChangeCount = Screens.Sum(s => s.Items.Count(i => i.IsChanged));
 
@@ -288,6 +369,7 @@ public sealed partial class OsdViewModel : HardwarePageViewModel
         }
 
         var items = Screens.SelectMany(s => s.Items).ToList();
+        _writing = true;
         IsBusy = true;
         Status = $"Writing {changes.Count} parameters…";
         try
@@ -311,6 +393,7 @@ public sealed partial class OsdViewModel : HardwarePageViewModel
         }
         finally
         {
+            _writing = false;
             IsBusy = false;
         }
     }
@@ -374,7 +457,8 @@ public sealed partial class OsdViewModel : HardwarePageViewModel
 
     public override void OnHidden()
     {
-        if (AutoWriteOnLeave && HasChanges)
+        _pendingWrite?.Cancel();
+        if ((AutoWriteOnLeave || WriteAtOnce) && HasChanges)
             _ = WriteLayoutAsync(silent: true);
         base.OnHidden();
     }

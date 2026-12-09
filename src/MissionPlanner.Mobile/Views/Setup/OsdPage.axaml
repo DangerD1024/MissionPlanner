@@ -56,7 +56,7 @@
                            Items="{Binding SelectedScreen.Items, FallbackValue={x:Null}}"
                            Version="{Binding SelectedScreen.LayoutVersion, FallbackValue=0}"
                            Grid="{Binding SelectedGrid.Grid, FallbackValue={x:Static oh:OsdGrid.Sd}}"
-                           SelectedItem="{Binding SelectedItem}"
+                           SelectedItem="{Binding SelectedItem}" IsMoving="{Binding IsMoving}"
                            ShowNames="{Binding ShowNames}"
                            ScreenBrush="{StaticResource Bg}" GridLineBrush="{StaticResource Surface2}"
                            TextBrush="{StaticResource Text}" MutedBrush="{StaticResource Muted}"
@@ -64,7 +64,9 @@
 
             <WrapPanel>
               <CheckBox Content="{l:Tr 'Show names'}" IsChecked="{Binding ShowNames}" Margin="0,0,14,0" />
-              <CheckBox Content="{l:Tr 'Auto write on leaving'}" IsChecked="{Binding AutoWriteOnLeave}" />
+              <CheckBox Content="{l:Tr 'Write changes at once'}" IsChecked="{Binding WriteAtOnce}" Margin="0,0,14,0"
+                        ToolTip.Tip="{l:Tr 'Write an element to the autopilot as soon as it is moved or switched, without the Write layout button'}" />
+              <CheckBox Content="{l:Tr 'Auto write on leaving'}" IsChecked="{Binding AutoWriteOnLeave}" IsVisible="{Binding !WriteAtOnce}" />
             </WrapPanel>
             <Grid ColumnDefinitions="*,8,*,8,*">
               <Button HorizontalAlignment="Stretch" Padding="4,0" FontSize="13" Content="{l:Tr 'Clear all'}" Command="{Binding ClearAllCommand}" />

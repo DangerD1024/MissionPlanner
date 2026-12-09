@@ -129,4 +129,48 @@ public sealed class OsdLayoutTests
         Assert.AreEqual("NEWTHING", OsdCaptions.For("NEWTHING"));
         StringAssert.StartsWith(OsdCaptions.For("PARAM3"), "PARAM3");
     }
+
+    [TestMethod]
+    public void Samples_AreDrawnWhereTheOsdDrawsThem()
+    {
+        // ArduPilot centres the compass and the horizon on their position: 4 cells either side
+        var compass = OsdCaptions.Sample("COMPASS");
+        Assert.AreEqual(9, compass.Text.Length);
+        Assert.AreEqual(4, compass.Offset);
+        Assert.AreEqual(4, OsdCaptions.Sample("HORIZON").Offset);
+
+        // right-aligned numbers start after their padding
+        Assert.AreEqual(-2, OsdCaptions.Sample("ALTITUDE").Offset);
+        Assert.AreEqual(-2, OsdCaptions.Sample("THROTTLE").Offset);
+        Assert.AreEqual(-1, OsdCaptions.Sample("HEADING").Offset);
+        Assert.AreEqual(0, OsdCaptions.Sample("BAT_VOLT").Offset);
+
+        // names are drawn from the position
+        Assert.AreEqual(new OsdSample("COMPASS", 0), OsdCaptions.Sample("COMPASS", names: true));
+    }
+
+    [TestMethod]
+    public void Samples_UseTheOsdFontsSymbols()
+    {
+        // RSSI is the font's one-cell "RS" symbol and the value: three cells, as on the OSD
+        Assert.AreEqual("\u000193", OsdCaptions.For("RSSI"));
+
+        // a decimal is two glyphs, "1." and ".8": 11.8 V after the battery symbol takes five cells
+        var volts = OsdCaptions.For("BAT_VOLT");
+        Assert.AreEqual(5, volts.Length);
+        Assert.AreEqual((char)(192 + 1), volts[2]);
+        Assert.AreEqual((char)(208 + 8), volts[3]);
+
+        foreach (var name in new[] { "ALTITUDE", "COMPASS", "GPSLAT", "WAYPOINT", "PARAM1", "SIDEBARS" })
+            Assert.IsTrue(OsdCaptions.For(name).All(c => c < 256), name + " has a character the font lacks");
+    }
+
+    [TestMethod]
+    public void TheOsdFontIsInTheBuild()
+    {
+        using var font = OsdCaptions.OpenFont();
+        using var image = SkiaSharp.SKBitmap.Decode(font);
+        Assert.AreEqual(16 * (OsdCaptions.FontCellWidth + OsdCaptions.FontGap) - 1, image.Width);
+        Assert.AreEqual(16 * (OsdCaptions.FontCellHeight + OsdCaptions.FontGap) - 1, image.Height);
+    }
 }

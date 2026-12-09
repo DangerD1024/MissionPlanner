@@ -23,7 +23,7 @@
 
   <ScrollViewer>
     <StackPanel Margin="24,20" Spacing="16">
-      <hwv:PageHeader Description="On-screen display: the OSD type and options, each screen's settings, and the layout of every screen. Settings are written as you change them; drag elements on the screen to place them, then Write layout." />
+      <hwv:PageHeader Description="On-screen display: the OSD type and options, each screen's settings, and the layout of every screen. Settings are written as you change them; drag elements on the screen to place them; they are written as you let go." />
 
       <WrapPanel>
         <Border Classes="card" Width="560" Margin="0,0,16,0" VerticalAlignment="Top">
@@ -68,7 +68,9 @@
               </ListBox.ItemTemplate>
             </ListBox>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <CheckBox Content="{l:Tr 'Auto write on leaving'}" IsChecked="{Binding AutoWriteOnLeave}" />
+              <CheckBox Content="{l:Tr 'Write changes at once'}" IsChecked="{Binding WriteAtOnce}" Margin="0,0,14,0"
+                        ToolTip.Tip="{l:Tr 'Write an element to the autopilot as soon as it is moved or switched, without the Write layout button'}" />
+              <CheckBox Content="{l:Tr 'Auto write on leaving'}" IsChecked="{Binding AutoWriteOnLeave}" IsVisible="{Binding !WriteAtOnce}" />
               <Button Classes="tool" Content="{l:Tr 'Refresh'}" Command="{Binding RefreshParamsCommand}" />
               <Button Classes="tool" Content="{l:Tr 'Discard'}" Command="{Binding DiscardCommand}" IsEnabled="{Binding HasChanges}" />
               <Button Classes="tool accent" Content="{l:TrBind {Binding WriteText}}" Command="{Binding WriteCommand}" />
@@ -91,7 +93,7 @@
                            Items="{Binding SelectedScreen.Items, FallbackValue={x:Null}}"
                            Version="{Binding SelectedScreen.LayoutVersion, FallbackValue=0}"
                            Grid="{Binding SelectedGrid.Grid, FallbackValue={x:Static oh:OsdGrid.Sd}}"
-                           SelectedItem="{Binding SelectedItem}"
+                           SelectedItem="{Binding SelectedItem}" IsMoving="{Binding IsMoving}"
                            ShowNames="{Binding ShowNames}"
                            ScreenBrush="{DynamicResource Bg0}" GridLineBrush="{DynamicResource Bg2}"
                            TextBrush="{DynamicResource Text}" MutedBrush="{DynamicResource Muted}"

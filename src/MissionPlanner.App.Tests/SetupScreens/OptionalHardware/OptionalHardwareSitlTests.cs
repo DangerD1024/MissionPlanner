@@ -89,6 +89,50 @@ public sealed class OptionalHardwareSitlTests
 
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
+    public async Task Osd_WritesAnElementWhenItIsLetGo()
+    {
+        var (s, _) = await ConnectAsync();
+        try
+        {
+            if (!s.Params.Has("OSD1_ALTITUDE_X"))
+                Assert.Inconclusive("no OSD parameters");
+            var page = new OsdViewModel(s);
+            page.OnShown();
+            page.WriteAtOnce = true;
+            var alt = page.Screens.Single(x => x.Number == 1).Items.Single(i => i.Name == "ALTITUDE");
+            var x0 = alt.X;
+            try
+            {
+                // held by the pointer: cells pass under it, nothing is written
+                page.IsMoving = true;
+                page.Move(alt, x0 == 5 ? 6 : 5, alt.Y);
+                page.Move(alt, x0 == 9 ? 10 : 9, alt.Y);
+                await Task.Delay(OsdViewModel.WritePause + TimeSpan.FromMilliseconds(300));
+                Assert.AreEqual(1, page.ChangeCount, "not while it is held");
+                Assert.AreEqual(x0, await ReadAsync(s, "OSD1_ALTITUDE_X"));
+
+                // let go: written without the Write button
+                page.IsMoving = false;
+                for (var i = 0; i < 200 && page.ChangeCount > 0; i++)
+                    await Task.Delay(25);
+                Assert.AreEqual(0, page.ChangeCount, page.Status);
+                Assert.AreEqual(alt.X, await ReadAsync(s, "OSD1_ALTITUDE_X"));
+            }
+            finally
+            {
+                alt.X = x0;
+                for (var i = 0; i < 200 && page.ChangeCount > 0; i++)
+                    await Task.Delay(25);
+            }
+        }
+        finally
+        {
+            await s.Session.DisconnectAsync();
+        }
+    }
+
+    [TestMethod]
+    [Timeout(120000, CooperativeCancellation = true)]
     public async Task Osd_WritesAMovedElement()
     {
         var (s, _) = await ConnectAsync();
@@ -99,6 +143,7 @@ public sealed class OptionalHardwareSitlTests
             var page = new OsdViewModel(s);
             page.OnShown();
             page.AutoWriteOnLeave = false;
+            page.WriteAtOnce = false;
             var alt = page.Screens.Single(x => x.Number == 1).Items.Single(i => i.Name == "ALTITUDE");
             var (x0, y0, en0) = (alt.X, alt.Y, alt.Enabled);
 

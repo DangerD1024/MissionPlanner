@@ -104,6 +104,57 @@ public class ServoTrimSliderTests
     }
 
     [TestMethod]
+    public async Task DraggingShowsTheNumberAtOnceAndTheAutopilotFollows()
+    {
+        var (page, src) = Page();
+        var row = page.Rows[0];
+        var slider = row.TrimSlider!;
+
+        // the hand keeps moving for longer than the pause a typed number waits for
+        var shown = new List<decimal?>();
+        for (var v = 1510; v <= 1700; v += 10)
+        {
+            slider.Drag(v);
+            shown.Add(row.Trim!.NumberValue);
+            await Task.Delay(15);
+        }
+
+        Assert.AreEqual(1510m, shown[0], "the trim box follows the slider, not the mouse button");
+        Assert.AreEqual(1700m, shown[^1]);
+        Assert.IsTrue(src.Writes.Count >= 2, $"written while still dragging, got {src.Writes.Count}");
+        Assert.IsTrue(src.Writes.Count < shown.Count, "one write at a time: steps passed over meanwhile are skipped");
+        Assert.IsTrue(src.Writes.All(w => w.Item1 == "SERVO1_TRIM"));
+
+        await slider.CommitAsync(1700);
+        for (var i = 0; i < 100 && src.Values["SERVO1_TRIM"] != 1700; i++)
+            await Task.Delay(10);
+        Assert.AreEqual(1700.0, src.Values["SERVO1_TRIM"], "letting go leaves the last value on the autopilot");
+    }
+
+    [TestMethod]
+    public void TheSlidersAreHiddenUntilAskedForAndThatIsRemembered()
+    {
+        var settings = MissionPlanner.Utilities.Settings.Instance;
+        var before = settings[ServoOutputViewModel.TrimSlidersKey];
+        try
+        {
+            settings.Remove(ServoOutputViewModel.TrimSlidersKey);
+            var (page, _) = Page();
+            Assert.IsFalse(page.ShowTrimSliders, "hidden by default");
+
+            page.ShowTrimSliders = true;
+            Assert.IsTrue(Page().Page.ShowTrimSliders, "shown again the next time the page is made");
+        }
+        finally
+        {
+            if (before == null)
+                settings.Remove(ServoOutputViewModel.TrimSlidersKey);
+            else
+                settings[ServoOutputViewModel.TrimSlidersKey] = before;
+        }
+    }
+
+    [TestMethod]
     public void ATrimOutsideTheRangeStaysVisible()
     {
         var src = new FakeParamSource();

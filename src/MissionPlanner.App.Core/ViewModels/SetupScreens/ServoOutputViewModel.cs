@@ -27,9 +27,10 @@ public sealed class ServoRow(int number, ParamField? reverse, ParamField? functi
 
 /// <summary>
 /// A slider for SERVOn_TRIM, as in the Titan Dynamics fork: it moves between the output's SERVOn_MIN and SERVOn_MAX
-/// and edits the same field as the number box (and its up / down arrows), so the two always agree. The view hands
-/// the value over when the slider is let go (<see cref="CommitAsync"/>, written at once); <see cref="Value"/> set
-/// directly writes after the field's pause, as a typed number does.
+/// and edits the same field as the number box (and its up / down arrows), so the two always agree. While the slider
+/// is dragged the view calls <see cref="Drag"/>: the box shows the value at once and the autopilot gets it as fast as
+/// it acknowledges, so the servo follows the hand. Letting go (<see cref="CommitAsync"/>) writes the last value.
+/// <see cref="Value"/> set directly writes after the field's pause, as a typed number does.
 /// </summary>
 public sealed class ServoTrimSlider : ObservableObject
 {
@@ -100,6 +101,42 @@ public sealed class ServoTrimSlider : ObservableObject
         }
     }
 
+    /// <summary>Pause between two writes while dragging, on top of the time the autopilot takes to acknowledge.</summary>
+    public static TimeSpan DragInterval { get; set; } = TimeSpan.FromMilliseconds(50);
+
+    private bool _dragPending;
+    private bool _dragWriting;
+
+    /// <summary>
+    /// The slider moved under the hand: the trim box shows the value now, and it goes to the autopilot without
+    /// waiting for the hand to rest. One write at a time; values passed over while one is on its way are skipped.
+    /// </summary>
+    public void Drag(double value)
+    {
+        Value = value;
+        _dragPending = true;
+        if (!_dragWriting)
+            _ = WriteWhileDraggingAsync();
+    }
+
+    private async Task WriteWhileDraggingAsync()
+    {
+        _dragWriting = true;
+        try
+        {
+            while (_dragPending)
+            {
+                _dragPending = false;
+                await _trim.FlushAsync();
+                await Task.Delay(DragInterval);
+            }
+        }
+        finally
+        {
+            _dragWriting = false;
+        }
+    }
+
     /// <summary>The slider was let go: the trim takes the value and is written now, without the pause.</summary>
     public Task CommitAsync(double value)
     {
@@ -134,6 +171,26 @@ public sealed partial class ServoOutputViewModel : HardwarePageViewModel
 
     [ObservableProperty]
     private IReadOnlyList<ServoRow> _rows = [];
+
+    /// <summary>Kept in the settings: the trim sliders stay shown at the next start.</summary>
+    public const string TrimSlidersKey = "next_servo_trim_sliders";
+
+    /// <summary>A trim slider under each output. Off by default: the rows stay compact, and nothing moves by a stray drag.</summary>
+    [ObservableProperty]
+    private bool _showTrimSliders = MissionPlanner.Utilities.Settings.Instance.GetBoolean(TrimSlidersKey, false);
+
+    partial void OnShowTrimSlidersChanged(bool value)
+    {
+        try
+        {
+            MissionPlanner.Utilities.Settings.Instance[TrimSlidersKey] = value.ToString();
+            MissionPlanner.Utilities.Settings.Instance.Save();
+        }
+        catch (Exception)
+        {
+            // not saved: shown for this run only
+        }
+    }
 
     protected override void Build()
     {

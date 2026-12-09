@@ -23,9 +23,12 @@
 
     <TabControl Grid.Row="1" Classes="servo" Margin="0,4,0,0" Padding="0">
       <TabItem Header="{l:Tr 'Outputs'}">
-        <Grid RowDefinitions="Auto,*">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <ToggleSwitch HorizontalAlignment="Right" Margin="0,8,14,0" FontSize="12" IsChecked="{Binding ShowTrimSliders}"
+                        OnContent="{l:Tr 'Trim sliders'}" OffContent="{l:Tr 'Trim sliders'}"
+                        ToolTip.Tip="{l:Tr 'Show a slider under each output to set its trim by dragging'}" />
           <!-- column headings -->
-          <Grid Margin="0,14,14,6" ColumnDefinitions="44,1.4*,70,2*,90,90,90">
+          <Grid Grid.Row="1" Margin="0,4,14,6" ColumnDefinitions="44,1.4*,70,2*,90,90,90">
             <TextBlock Classes="muted" Text="#" FontWeight="SemiBold" />
             <TextBlock Grid.Column="1" Classes="muted" Text="{l:Tr 'Position'}" FontWeight="SemiBold" />
             <TextBlock Grid.Column="2" Classes="muted" Text="{l:Tr 'Reverse'}" FontWeight="SemiBold" HorizontalAlignment="Center" />
@@ -35,7 +38,7 @@
             <TextBlock Grid.Column="6" Classes="muted" Text="{l:Tr 'Max'}" FontWeight="SemiBold" Margin="6,0,0,0" />
           </Grid>
 
-          <Border Grid.Row="1" Classes="card" Padding="0">
+          <Border Grid.Row="2" Classes="card" Padding="0">
             <ScrollViewer>
               <ItemsControl ItemsSource="{Binding Rows}">
                 <ItemsControl.ItemTemplate>
@@ -50,16 +53,19 @@
                         <hwv:ParamEditor Grid.Column="5" Compact="True" DataContext="{Binding Trim}" Margin="6,0,0,0" />
                         <hwv:ParamEditor Grid.Column="6" Compact="True" DataContext="{Binding Max}" Margin="6,0,0,0" />
                         <!-- trim between min and max: the same value as the box above. One-way: the view hands the
-                             value over when the slider is let go (or after arrow keys), so a range change that moves
-                             the thumb never writes a trim -->
-                        <Slider Grid.Row="1" Grid.Column="4" Grid.ColumnSpan="3" Margin="6,-6,0,-6" MinHeight="0" Classes="trim"
-                                IsVisible="{Binding TrimSlider, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                IsEnabled="{Binding TrimSlider.IsEnabled, FallbackValue=False}"
-                                Minimum="{Binding TrimSlider.Minimum, FallbackValue=800}"
-                                Maximum="{Binding TrimSlider.Maximum, FallbackValue=2200}"
-                                Value="{Binding TrimSlider.Value, Mode=OneWay, FallbackValue=1500}"
-                                SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
-                                ToolTip.Tip="{l:Tr 'Trim: drag between the minimum and maximum; written when you let go'}" />
+                             value over while the slider is dragged (or moved with the arrow keys), so a range change
+                             that moves the thumb never writes a trim. Hidden until the switch at the top asks for them -->
+                        <Panel Grid.Row="1" Grid.Column="4" Grid.ColumnSpan="3"
+                               IsVisible="{Binding $parent[UserControl].((vm:ServoOutputViewModel)DataContext).ShowTrimSliders, FallbackValue=False}">
+                          <Slider Margin="6,-6,0,-6" MinHeight="0" Classes="trim"
+                                  IsVisible="{Binding TrimSlider, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                  IsEnabled="{Binding TrimSlider.IsEnabled, FallbackValue=False}"
+                                  Minimum="{Binding TrimSlider.Minimum, FallbackValue=800}"
+                                  Maximum="{Binding TrimSlider.Maximum, FallbackValue=2200}"
+                                  Value="{Binding TrimSlider.Value, Mode=OneWay, FallbackValue=1500}"
+                                  SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                                  ToolTip.Tip="{l:Tr 'Trim: drag between the minimum and maximum; the autopilot follows as you drag'}" />
+                        </Panel>
                       </Grid>
                     </Border>
                   </DataTemplate>

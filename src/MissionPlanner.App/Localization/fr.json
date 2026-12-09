@@ -2439,7 +2439,9 @@
     "On Apple Silicon it needs Rosetta 2: softwareupdate --install-rosetta. Or install a native one: brew install dfu-util.": "Sur Apple Silicon, Rosetta 2 est nécessaire : softwareupdate --install-rosetta. Ou installez une version native : brew install dfu-util.",
     "ON plus mode C altitude reporting": "ON plus report d'altitude mode C",
     "On the map": "Sur la carte",
-    "On-screen display: the OSD type and options, each screen's settings, and the layout of every screen. Settings are written as you change them; drag elements on the screen to place them, then Write layout.": "Affichage à l'écran (OSD) : type et options d'OSD, réglages de chaque écran et disposition de chaque écran. Les réglages sont écrits dès que vous les modifiez ; faites glisser les éléments sur l'écran pour les placer, puis Écrire la disposition.",
+    "On-screen display: the OSD type and options, each screen's settings, and the layout of every screen. Settings are written as you change them; drag elements on the screen to place them; they are written as you let go.": "Affichage à l'écran (OSD) : type et options d'OSD, réglages de chaque écran et disposition de chaque écran. Les réglages sont écrits dès que vous les modifiez ; faites glisser les éléments sur l'écran pour les placer : ils sont écrits dès que vous les relâchez.",
+    "Write changes at once": "Écrire les modifications aussitôt",
+    "Write an element to the autopilot as soon as it is moved or switched, without the Write layout button": "Écrire un élément dans l’autopilote dès qu’il est déplacé ou activé, sans le bouton Écrire la disposition",
     "ONBOARD CALIBRATION": "CALIBRATION EMBARQUÉE",
     "Onboard calibration, priority": "Calibration embarquée, priorité",
     "Onboard files": "Fichiers embarqués",
@@ -4356,7 +4358,9 @@
     "Could not get the parameters: {0}": "Impossible d'obtenir les paramètres : {0}",
     "Hide menu": "Masquer le menu",
     "Show the menu (Ctrl+M)": "Afficher le menu (Ctrl+M)",
-    "Trim: drag between the minimum and maximum; written when you let go": "Trim : faites glisser entre le minimum et le maximum ; écrit quand vous relâchez",
+    "Trim: drag between the minimum and maximum; the autopilot follows as you drag": "Trim : faites glisser entre le minimum et le maximum ; l’autopilote suit pendant le glissement",
+    "Trim sliders": "Curseurs de trim",
+    "Show a slider under each output to set its trim by dragging": "Afficher sous chaque sortie un curseur pour régler son trim en le faisant glisser",
     "Set to your ESC's PWM range (not 0)": "Réglez la plage PWM de vos ESC (pas 0)"
   },
   "strings": {

@@ -2439,7 +2439,9 @@
     "On Apple Silicon it needs Rosetta 2: softwareupdate --install-rosetta. Or install a native one: brew install dfu-util.": "Auf Apple Silicon wird Rosetta 2 benötigt: softwareupdate --install-rosetta. Oder eine native Version installieren: brew install dfu-util.",
     "ON plus mode C altitude reporting": "AN plus Mode-C-Höhenmeldung",
     "On the map": "Auf der Karte",
-    "On-screen display: the OSD type and options, each screen's settings, and the layout of every screen. Settings are written as you change them; drag elements on the screen to place them, then Write layout.": "On-Screen-Display: OSD-Typ und Optionen, die Einstellungen jedes Bildschirms und das Layout aller Bildschirme. Einstellungen werden beim Ändern geschrieben; Elemente auf dem Bildschirm ziehen, um sie zu platzieren, dann „Layout schreiben“.",
+    "On-screen display: the OSD type and options, each screen's settings, and the layout of every screen. Settings are written as you change them; drag elements on the screen to place them; they are written as you let go.": "On-Screen-Display: OSD-Typ und Optionen, die Einstellungen jedes Bildschirms und das Layout aller Bildschirme. Einstellungen werden beim Ändern geschrieben; Elemente auf dem Bildschirm ziehen, um sie zu platzieren – sie werden beim Loslassen geschrieben.",
+    "Write changes at once": "Änderungen sofort schreiben",
+    "Write an element to the autopilot as soon as it is moved or switched, without the Write layout button": "Ein Element in den Autopiloten schreiben, sobald es verschoben oder umgeschaltet wird, ohne die Schaltfläche „Layout schreiben“",
     "ONBOARD CALIBRATION": "ONBOARD-KALIBRIERUNG",
     "Onboard calibration, priority": "Onboard-Kalibrierung, Priorität",
     "Onboard files": "Onboard-Dateien",
@@ -4357,7 +4359,9 @@
     "Could not get the parameters: {0}": "Die Parameter konnten nicht abgerufen werden: {0}",
     "Hide menu": "Menü ausblenden",
     "Show the menu (Ctrl+M)": "Menü anzeigen (Strg+M)",
-    "Trim: drag between the minimum and maximum; written when you let go": "Trimmung: zwischen Minimum und Maximum ziehen; wird beim Loslassen geschrieben"
+    "Trim: drag between the minimum and maximum; the autopilot follows as you drag": "Trimmung: zwischen Minimum und Maximum ziehen; der Autopilot folgt beim Ziehen",
+    "Trim sliders": "Trimm-Schieberegler",
+    "Show a slider under each output to set its trim by dragging": "Unter jedem Ausgang einen Schieberegler zeigen, um die Trimmung durch Ziehen einzustellen"
   },
   "strings": {
     "'X' , 'Y6A'": "'X'",

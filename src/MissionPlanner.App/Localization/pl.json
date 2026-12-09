@@ -2439,7 +2439,9 @@
     "On Apple Silicon it needs Rosetta 2: softwareupdate --install-rosetta. Or install a native one: brew install dfu-util.": "Na Apple Silicon wymaga Rosetta 2: softwareupdate --install-rosetta. Lub zainstaluj natywną wersję: brew install dfu-util.",
     "ON plus mode C altitude reporting": "WŁ. plus raportowanie wysokości trybu C",
     "On the map": "Na mapie",
-    "On-screen display: the OSD type and options, each screen's settings, and the layout of every screen. Settings are written as you change them; drag elements on the screen to place them, then Write layout.": "Menu ekranowe (OSD): typ i opcje OSD, ustawienia każdego ekranu i układ każdego ekranu. Ustawienia są zapisywane w trakcie zmian; przeciągnij elementy na ekranie, aby je rozmieścić, a następnie Zapisz układ.",
+    "On-screen display: the OSD type and options, each screen's settings, and the layout of every screen. Settings are written as you change them; drag elements on the screen to place them; they are written as you let go.": "Menu ekranowe (OSD): typ i opcje OSD, ustawienia każdego ekranu i układ każdego ekranu. Ustawienia są zapisywane w trakcie zmian; przeciągnij elementy na ekranie, aby je rozmieścić — są zapisywane po puszczeniu.",
+    "Write changes at once": "Zapisuj zmiany od razu",
+    "Write an element to the autopilot as soon as it is moved or switched, without the Write layout button": "Zapisuj element w autopilocie, gdy tylko zostanie przesunięty lub przełączony, bez przycisku Zapisz układ",
     "ONBOARD CALIBRATION": "KALIBRACJA POKŁADOWA",
     "Onboard calibration, priority": "Kalibracja pokładowa, priorytet",
     "Onboard files": "Pliki pokładowe",
@@ -4357,7 +4359,9 @@
     "Could not get the parameters: {0}": "Nie udało się pobrać parametrów: {0}",
     "Hide menu": "Ukryj menu",
     "Show the menu (Ctrl+M)": "Pokaż menu (Ctrl+M)",
-    "Trim: drag between the minimum and maximum; written when you let go": "Trym: przeciągnij między minimum a maksimum; zapisywany po puszczeniu"
+    "Trim: drag between the minimum and maximum; the autopilot follows as you drag": "Trym: przeciągnij między minimum a maksimum; autopilot nadąża podczas przeciągania",
+    "Trim sliders": "Suwaki trymu",
+    "Show a slider under each output to set its trim by dragging": "Pokaż pod każdym wyjściem suwak do ustawiania trymu przeciąganiem"
   },
   "strings": {
     "'H'": "Tryb lotu 1",

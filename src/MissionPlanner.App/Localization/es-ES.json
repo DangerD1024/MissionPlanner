@@ -2439,7 +2439,9 @@
     "On Apple Silicon it needs Rosetta 2: softwareupdate --install-rosetta. Or install a native one: brew install dfu-util.": "En Apple Silicon necesita Rosetta 2: softwareupdate --install-rosetta. O instale uno nativo: brew install dfu-util.",
     "ON plus mode C altitude reporting": "ON más informe de altitud modo C",
     "On the map": "En el mapa",
-    "On-screen display: the OSD type and options, each screen's settings, and the layout of every screen. Settings are written as you change them; drag elements on the screen to place them, then Write layout.": "Visualización en pantalla: el tipo de OSD y sus opciones, los ajustes de cada pantalla y la disposición de cada pantalla. Los ajustes se escriben al cambiarlos; arrastre los elementos en la pantalla para colocarlos y luego pulse Escribir disposición.",
+    "On-screen display: the OSD type and options, each screen's settings, and the layout of every screen. Settings are written as you change them; drag elements on the screen to place them; they are written as you let go.": "Visualización en pantalla: el tipo de OSD y sus opciones, los ajustes de cada pantalla y la disposición de cada pantalla. Los ajustes se escriben al cambiarlos; arrastre los elementos en la pantalla para colocarlos: se escriben al soltarlos.",
+    "Write changes at once": "Escribir los cambios al momento",
+    "Write an element to the autopilot as soon as it is moved or switched, without the Write layout button": "Escribir un elemento en el autopiloto en cuanto se mueve o se activa, sin el botón Escribir disposición",
     "ONBOARD CALIBRATION": "CALIBRACIÓN INTEGRADA",
     "Onboard calibration, priority": "Calibración integrada, prioridad",
     "Onboard files": "Archivos a bordo",
@@ -4357,7 +4359,9 @@
     "Could not get the parameters: {0}": "No se pudieron obtener los parámetros: {0}",
     "Hide menu": "Ocultar menú",
     "Show the menu (Ctrl+M)": "Mostrar el menú (Ctrl+M)",
-    "Trim: drag between the minimum and maximum; written when you let go": "Trim: arrastre entre el mínimo y el máximo; se escribe al soltar"
+    "Trim: drag between the minimum and maximum; the autopilot follows as you drag": "Trim: arrastre entre el mínimo y el máximo; el autopiloto lo sigue mientras arrastra",
+    "Trim sliders": "Deslizadores de trim",
+    "Show a slider under each output to set its trim by dragging": "Mostrar bajo cada salida un deslizador para ajustar su trim arrastrando"
   },
   "strings": {
     "'H'": "Modo de Vuelo 1",

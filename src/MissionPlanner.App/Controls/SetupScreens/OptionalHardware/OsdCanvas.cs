@@ -3,14 +3,18 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using MissionPlanner.App.Core.ViewModels.SetupScreens.OptionalHardware;
 
 namespace MissionPlanner.App.Controls.SetupScreens.OptionalHardware;
 
 /// <summary>
 /// The OSD layout editor: the screen's character grid with each switched-on element drawn at its
-/// cell. Click an element to select it, drag it to move it (it snaps to the grid), or nudge the
-/// selected one with the arrow keys. Element positions are written to the <see cref="OsdItem"/>s.
+/// cell in ArduPilot's OSD font, where the OSD draws it (a compass is centred on its position, a
+/// right-aligned number starts after its padding). Click an element to select it, drag it to move it
+/// (it snaps to the grid), or nudge the selected one with the arrow keys. Element positions are written
+/// to the <see cref="OsdItem"/>s; <see cref="IsMoving"/> tells the page a drag is under way.
 /// </summary>
 public sealed class OsdCanvas : Control
 {
@@ -48,11 +52,14 @@ public sealed class OsdCanvas : Control
     public static readonly StyledProperty<IBrush?> ChangedBrushProperty =
         AvaloniaProperty.Register<OsdCanvas, IBrush?>(nameof(ChangedBrush));
 
+    /// <summary>An element is held by the pointer (the page writes the layout when it is let go).</summary>
+    public static readonly StyledProperty<bool> IsMovingProperty =
+        AvaloniaProperty.Register<OsdCanvas, bool>(nameof(IsMoving), defaultBindingMode: Avalonia.Data.BindingMode.OneWayToSource);
+
     private static readonly FontFamily Mono = new("Cascadia Mono,Consolas,DejaVu Sans Mono,Liberation Mono,Menlo,monospace");
 
-    private readonly Dictionary<char, FormattedText> _glyphs = new();
-    private double _glyphCell;
-    private IBrush? _glyphBrush;
+    private static Bitmap? _font;
+    private static bool _fontFailed;
 
     private OsdItem? _dragging;
     private int _grabDx;
@@ -96,6 +103,12 @@ public sealed class OsdCanvas : Control
     {
         get => GetValue(SelectedItemProperty);
         set => SetValue(SelectedItemProperty, value);
+    }
+
+    public bool IsMoving
+    {
+        get => GetValue(IsMovingProperty);
+        set => SetValue(IsMovingProperty, value);
     }
 
     public bool ShowNames
@@ -202,7 +215,6 @@ public sealed class OsdCanvas : Control
             return;
 
         var text = TextBrush ?? Brushes.White;
-        EnsureGlyphs(cw, ch, text);
         var selected = SelectedItem;
         var selection = SelectionBrush ?? Brushes.Orange;
         var changed = ChangedBrush;
@@ -223,8 +235,8 @@ public sealed class OsdCanvas : Control
 
     private void DrawItem(DrawingContext ctx, OsdItem item, double cw, double ch, Point o, IBrush text, IBrush? selection, IBrush? changed)
     {
-        var caption = Caption(item);
-        var rect = ItemRect(item, caption.Length, cw, ch, o);
+        var sample = Sample(item);
+        var rect = ItemRect(item, sample, cw, ch, o);
         if (selection != null)
         {
             ctx.FillRectangle(new SolidColorBrush(ColorOf(selection), 0.28), rect, 3);
@@ -237,35 +249,75 @@ public sealed class OsdCanvas : Control
                 ctx.DrawRectangle(new Pen(changed, 1) { DashStyle = new DashStyle([3, 2], 0) }, rect.Deflate(0.5), 3);
         }
 
-        for (var i = 0; i < caption.Length; i++)
+        var font = Font();
+        for (var i = 0; i < sample.Text.Length; i++)
         {
-            if (caption[i] == ' ')
+            var c = sample.Text[i];
+            if (c == ' ')
                 continue;
-            if (!_glyphs.TryGetValue(caption[i], out var glyph))
+            var cell = new Rect(rect.X + i * cw, rect.Y, cw, ch);
+            if (font != null && c < 256)
             {
-                glyph = Text(caption[i].ToString(), _glyphCell, text, mono: true);
-                _glyphs[caption[i]] = glyph;
+                var src = new Rect(c % OsdCaptions.FontColumns * (OsdCaptions.FontCellWidth + OsdCaptions.FontGap),
+                    c / OsdCaptions.FontColumns * (OsdCaptions.FontCellHeight + OsdCaptions.FontGap),
+                    OsdCaptions.FontCellWidth, OsdCaptions.FontCellHeight);
+                ctx.DrawImage(font, src, cell);
             }
-
-            var cx = rect.X + i * cw + (cw - glyph.Width) / 2;
-            var cy = rect.Y + (ch - glyph.Height) / 2;
-            ctx.DrawText(glyph, new Point(cx, cy));
+            else
+            {
+                var glyph = Text(c < 256 ? c.ToString() : "?", Math.Min(ch * 0.78, cw * 1.55), text, mono: true);
+                ctx.DrawText(glyph, new Point(cell.X + (cw - glyph.Width) / 2, cell.Y + (ch - glyph.Height) / 2));
+            }
         }
     }
 
-    private string Caption(OsdItem item) => OsdCaptions.For(item.Name, ShowNames);
+    private OsdSample Sample(OsdItem item) => OsdCaptions.Sample(item.Name, ShowNames);
 
-    private static Rect ItemRect(OsdItem item, int length, double cw, double ch, Point o) =>
-        new(o.X + item.X * cw, o.Y + item.Y * ch, Math.Max(1, length) * cw, ch);
+    /// <summary>The cells the element's text covers: it starts <see cref="OsdSample.Offset"/> cells left of its position.</summary>
+    private static Rect ItemRect(OsdItem item, OsdSample sample, double cw, double ch, Point o) =>
+        new(o.X + (item.X - sample.Offset) * cw, o.Y + item.Y * ch, Math.Max(1, sample.Text.Length) * cw, ch);
 
-    private void EnsureGlyphs(double cw, double ch, IBrush brush)
+    /// <summary>
+    /// The OSD font sheet with its grey background and red grid made see-through, so the white, black-edged
+    /// characters sit on the editor's screen as they do on video. Null if it cannot be read (plain text then).
+    /// </summary>
+    private static Bitmap? Font()
     {
-        var size = Math.Min(ch * 0.78, cw * 1.55);
-        if (Math.Abs(size - _glyphCell) < 0.01 && ReferenceEquals(brush, _glyphBrush))
-            return;
-        _glyphs.Clear();
-        _glyphCell = size;
-        _glyphBrush = brush;
+        if (_font != null || _fontFailed)
+            return _font;
+        try
+        {
+            using var stream = OsdCaptions.OpenFont();
+            var sheet = WriteableBitmap.Decode(stream);
+            using (var fb = sheet.Lock())
+            {
+                var bytes = new byte[fb.RowBytes * fb.Size.Height];
+                System.Runtime.InteropServices.Marshal.Copy(fb.Address, bytes, 0, bytes.Length);
+                var bgra = fb.Format == PixelFormat.Bgra8888;
+                for (var y = 0; y < fb.Size.Height; y++)
+                {
+                    for (var x = 0; x < fb.Size.Width; x++)
+                    {
+                        var i = y * fb.RowBytes + x * 4;
+                        byte r = bgra ? bytes[i + 2] : bytes[i], g = bytes[i + 1], b = bgra ? bytes[i] : bytes[i + 2];
+                        var white = r > 200 && g > 200 && b > 200;
+                        var black = r < 60 && g < 60 && b < 60;
+                        if (!white && !black)
+                            bytes[i] = bytes[i + 1] = bytes[i + 2] = bytes[i + 3] = 0;
+                    }
+                }
+
+                System.Runtime.InteropServices.Marshal.Copy(bytes, 0, fb.Address, bytes.Length);
+            }
+
+            _font = sheet;
+        }
+        catch (Exception)
+        {
+            _fontFailed = true;
+        }
+
+        return _font;
     }
 
     private static FormattedText Text(string s, double size, IBrush brush, bool mono = false) =>
@@ -282,12 +334,12 @@ public sealed class OsdCanvas : Control
         if (items == null)
             return null;
         var (cw, ch, o) = Layout();
-        if (SelectedItem is { Enabled: true } sel && ItemRect(sel, Caption(sel).Length, cw, ch, o).Contains(p))
+        if (SelectedItem is { Enabled: true } sel && ItemRect(sel, Sample(sel), cw, ch, o).Contains(p))
             return sel;
         for (var i = items.Count - 1; i >= 0; i--)
         {
             var item = items[i];
-            if (item.Enabled && ItemRect(item, Caption(item).Length, cw, ch, o).Contains(p))
+            if (item.Enabled && ItemRect(item, Sample(item), cw, ch, o).Contains(p))
                 return item;
         }
 
@@ -315,6 +367,7 @@ public sealed class OsdCanvas : Control
         _grabDx = cx - hit.X;
         _grabDy = cy - hit.Y;
         _dragging = hit;
+        SetCurrentValue(IsMovingProperty, true);
         e.Pointer.Capture(this);
         Cursor = new Cursor(StandardCursorType.SizeAll);
         e.Handled = true;
@@ -345,6 +398,7 @@ public sealed class OsdCanvas : Control
         if (_dragging == null)
             return;
         _dragging = null;
+        SetCurrentValue(IsMovingProperty, false);
         e.Pointer.Capture(null);
         Cursor = new Cursor(StandardCursorType.Hand);
         e.Handled = true;
@@ -354,6 +408,7 @@ public sealed class OsdCanvas : Control
     {
         base.OnPointerCaptureLost(e);
         _dragging = null;
+        SetCurrentValue(IsMovingProperty, false);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
