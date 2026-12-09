@@ -171,7 +171,13 @@ public sealed class Hud : Control
 
     // where each element was drawn in the last frame: dragging, the edit frames and the backgrounds
     private readonly Dictionary<string, Rect> _rects = new();
-    private string? _selected;
+    // shared with the editor panel, which shows and changes the selected element
+    private static string? _selected
+    {
+        get => HudLayout.Selected;
+        set => HudLayout.Selected = value;
+    }
+
     private (string Id, Point Start, double Dx, double Dy)? _drag;
     private long _layoutDrawn = -1;
 

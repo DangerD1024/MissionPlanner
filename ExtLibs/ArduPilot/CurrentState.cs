@@ -2846,7 +2846,7 @@ namespace MissionPlanner
                                 }
                                 else
                                 {
-                                    sonarrange = sonar.current_distance / 100;
+                                    sonarrange = sonar.current_distance / 100f; // cm; whole metres would read 0 near the ground
                                 }
                             }
                         }
@@ -3352,7 +3352,11 @@ namespace MissionPlanner
                         {
                             var gps = mavLinkMessage.ToStructure<MAVLink.mavlink_gps_raw_int_t>();
 
-                            if (!useLocation)
+                            // without a fix vel is 0 while VFR_HUD keeps the EKF speed, so GS would flicker
+                            var gpsfix = gps.fix_type >= (byte)MAVLink.GPS_FIX_TYPE._2D_FIX;
+
+                            // without a fix the receiver's position is noise (it can be thousands of km away)
+                            if (!useLocation && gpsfix)
                             {
                                 if (gps.lat != int.MaxValue)
                                     lat = gps.lat * 1.0e-7;
@@ -3371,9 +3375,6 @@ namespace MissionPlanner
 
                             if (gps.satellites_visible != byte.MaxValue)
                                 satcount = gps.satellites_visible;
-
-                            // without a fix vel is 0 while VFR_HUD keeps the EKF speed, so GS would flicker
-                            var gpsfix = gps.fix_type >= (byte)MAVLink.GPS_FIX_TYPE._2D_FIX;
 
                             if (gpsfix && gps.vel != ushort.MaxValue)
                                 groundspeed = gps.vel * 1.0e-2f;

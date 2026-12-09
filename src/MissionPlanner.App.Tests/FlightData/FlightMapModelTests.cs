@@ -112,6 +112,7 @@ public class FlightMapModelTests
         Assert.AreEqual(VehicleIconKind.Plane, VehicleIcons.For(MAVLink.MAV_TYPE.VTOL_TILTROTOR, Firmwares.ArduPlane));
         Assert.AreEqual(VehicleIconKind.Multirotor, VehicleIcons.For(MAVLink.MAV_TYPE.HEXAROTOR, Firmwares.ArduCopter2));
         Assert.AreEqual(VehicleIconKind.Rover, VehicleIcons.For(MAVLink.MAV_TYPE.GROUND_ROVER, Firmwares.ArduRover));
+        Assert.AreEqual(VehicleIconKind.Helicopter, VehicleIcons.For(MAVLink.MAV_TYPE.HELICOPTER, Firmwares.ArduCopter2));
         Assert.AreEqual(VehicleIconKind.Boat, VehicleIcons.For(MAVLink.MAV_TYPE.SURFACE_BOAT, Firmwares.ArduRover));
         Assert.AreEqual(VehicleIconKind.Boat, VehicleIcons.For(MAVLink.MAV_TYPE.SUBMARINE, Firmwares.ArduSub));
     }

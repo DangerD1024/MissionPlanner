@@ -47,6 +47,8 @@ public sealed record HudElement
     /// <summary>The CurrentState field of a <see cref="HudElementKind.Value"/>.</summary>
     public string? Field { get; init; }
 
+    /// <summary>Always written: left out, a hidden element would read back as shown.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public bool Visible { get; init; } = true;
 
     public double Dx { get; init; }
@@ -74,13 +76,25 @@ public sealed record HudElement
 }
 
 /// <summary>
-/// The HUD's layout: which elements it draws, in drawing order, where and how (settings key
-/// <c>next_hud_layout</c>, JSON). Shared by every HUD (DATA, the HUD window, the stream). Stock
-/// elements are hidden rather than deleted, so they can be added back; values are deleted.
+/// The HUD's layouts: named sets of elements (which ones are drawn, in drawing order, where and how), one of
+/// them selected (settings key <c>next_hud_layouts</c>, JSON; <c>next_hud_layout</c> keeps the selected one's
+/// elements for older versions). Shared by every HUD (DATA, the HUD window, the stream). Everything here
+/// that changes elements works on the selected layout. Stock elements are hidden rather than deleted, so
+/// they can be added back; values are deleted.
 /// </summary>
 public static class HudLayout
 {
     public const string LayoutKey = "next_hud_layout";
+
+    /// <summary>Every layout and which one is selected.</summary>
+    public const string LayoutsKey = "next_hud_layouts";
+
+    /// <summary>The built-in layouts: Mission Planner's HUD, and the essentials only for flying with video.</summary>
+    public const string DefaultName = "Default";
+
+    public const string VideoMinimalName = "Video minimal";
+
+    public const int MaxLayouts = 20;
 
     /// <summary>When set, the HUD's elements can be dragged and edited (SETTINGS › HUD).</summary>
     public const string EditKey = "next_hud_edit";
@@ -94,8 +108,44 @@ public static class HudLayout
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault,
     };
 
-    private static List<HudElement>? _elements;
+    private sealed class NamedLayout
+    {
+        public string Name { get; set; } = "";
+
+        public List<HudElement> Elements { get; set; } = new();
+    }
+
+    private sealed class SavedLayouts
+    {
+        public string Selected { get; set; } = "";
+
+        public List<NamedLayout> Layouts { get; set; } = new();
+    }
+
+    private static List<NamedLayout>? _layouts;
+    private static int _current;
+    private static string? _selected;
     private static long _version;
+
+    /// <summary>The selected layout's elements (call with <see cref="Gate"/> held).</summary>
+    private static List<HudElement> Current()
+    {
+        _layouts ??= LoadLayouts();
+        return _layouts[_current].Elements;
+    }
+
+    /// <summary>The element selected in the editor (its frame is highlighted on the HUD), or null.</summary>
+    public static string? Selected
+    {
+        get => _selected;
+        set
+        {
+            if (_selected == value)
+                return;
+            _selected = value;
+            Bump();
+        }
+    }
 
     /// <summary>Moves on every change; the HUD redraws when it does.</summary>
     public static long Version => Interlocked.Read(ref _version);
@@ -138,7 +188,7 @@ public static class HudLayout
         get
         {
             lock (Gate)
-                return (_elements ??= Load()).ToArray();
+                return Current().ToArray();
         }
     }
 
@@ -187,8 +237,8 @@ public static class HudLayout
     {
         lock (Gate)
         {
-            if (_elements != null)
-                Save(_elements);
+            if (_layouts != null)
+                Save();
         }
     }
 
@@ -236,13 +286,184 @@ public static class HudLayout
         list.Insert(firstValue < 0 ? list.Count : firstValue, e);
     });
 
-    /// <summary>Back to the stock layout (the values stay, in their stock places).</summary>
-    public static void Reset() => Change(list =>
+    /// <summary>
+    /// The selected layout back to how it is built in: "Video minimal" to its preset, any other to the stock
+    /// layout (the values stay, in their stock places).
+    /// </summary>
+    public static void Reset()
     {
-        var values = list.Where(e => e.Kind == HudElementKind.Value).Select(e => e.Field ?? "").ToList();
-        list.Clear();
-        list.AddRange(Default(values));
-    });
+        var minimal = CurrentName == VideoMinimalName;
+        Change(list =>
+        {
+            var values = list.Where(e => e.Kind == HudElementKind.Value).Select(e => e.Field ?? "").ToList();
+            list.Clear();
+            list.AddRange(minimal ? VideoMinimal() : Default(values));
+        });
+    }
+
+    /// <summary>
+    /// The essentials for flying with video: no horizon lines, roll scale or tapes; the texts on dark boxes
+    /// so they read over the picture; the altitude as a value, since its tape is gone.
+    /// </summary>
+    public static List<HudElement> VideoMinimal()
+    {
+        HudElementKind[] hidden =
+        [
+            HudElementKind.Horizon, HudElementKind.RollScale, HudElementKind.HeadingTape, HudElementKind.SpeedTape,
+            HudElementKind.AltTape, HudElementKind.Ekf, HudElementKind.Vibe,
+        ];
+        var list = Default().Select(e => hidden.Contains(e.Kind)
+            ? e with { Visible = false }
+            : e.Kind == HudElementKind.Aircraft ? e : e with { Background = true }).ToList();
+        list.Add(NewValue("alt", list) with { Background = true });
+        return list;
+    }
+
+    // ---- named layouts ----
+
+    /// <summary>The layouts' names, in the order they were made.</summary>
+    public static IReadOnlyList<string> LayoutNames
+    {
+        get
+        {
+            lock (Gate)
+            {
+                Current();
+                return _layouts!.Select(l => l.Name).ToArray();
+            }
+        }
+    }
+
+    /// <summary>The selected layout's name.</summary>
+    public static string CurrentName
+    {
+        get
+        {
+            lock (Gate)
+            {
+                Current();
+                return _layouts![_current].Name;
+            }
+        }
+    }
+
+    /// <summary>Shows another layout on the HUD; false when there is none of that name.</summary>
+    public static bool Select(string name)
+    {
+        lock (Gate)
+        {
+            Current();
+            var i = _layouts!.FindIndex(l => l.Name == name);
+            if (i < 0)
+                return false;
+            if (i == _current)
+                return true;
+            _current = i;
+            _selected = null;
+            Save();
+        }
+
+        Bump();
+        return true;
+    }
+
+    /// <summary>
+    /// Adds a layout and selects it: a copy of the selected one, or the stock layout. The name is made unique
+    /// ("Racing 2"); returns it, or null when it is empty or there are <see cref="MaxLayouts"/> already.
+    /// </summary>
+    public static string? AddLayout(string name, bool copyCurrent = true)
+    {
+        name = (name ?? "").Trim();
+        if (name.Length == 0)
+            return null;
+        lock (Gate)
+        {
+            var source = Current();
+            if (_layouts!.Count >= MaxLayouts)
+                return null;
+            name = Unique(name, null);
+            _layouts.Add(new NamedLayout { Name = name, Elements = copyCurrent ? source.ToList() : Default() });
+            _current = _layouts.Count - 1;
+            _selected = null;
+            Save();
+        }
+
+        Bump();
+        return name;
+    }
+
+    /// <summary>Renames a layout; false when the new name is empty or taken.</summary>
+    public static bool RenameLayout(string name, string newName)
+    {
+        newName = (newName ?? "").Trim();
+        if (newName.Length == 0)
+            return false;
+        lock (Gate)
+        {
+            Current();
+            var layout = _layouts!.Find(l => l.Name == name);
+            if (layout == null || _layouts.Any(l => l != layout && string.Equals(l.Name, newName, StringComparison.OrdinalIgnoreCase)))
+                return false;
+            layout.Name = newName;
+            Save();
+        }
+
+        Bump();
+        return true;
+    }
+
+    /// <summary>Deletes a layout (the last one stays); the one before it becomes selected when it was.</summary>
+    public static bool DeleteLayout(string name)
+    {
+        lock (Gate)
+        {
+            Current();
+            var i = _layouts!.FindIndex(l => l.Name == name);
+            if (i < 0 || _layouts.Count <= 1)
+                return false;
+            _layouts.RemoveAt(i);
+            if (_current > i || _current >= _layouts.Count)
+                _current = Math.Max(0, _current - 1);
+            _selected = null;
+            Save();
+        }
+
+        Bump();
+        return true;
+    }
+
+    /// <summary>Every layout as text, for <see cref="Restore"/> (the editor's Cancel).</summary>
+    public static string Snapshot()
+    {
+        lock (Gate)
+        {
+            Current();
+            return Serialize();
+        }
+    }
+
+    /// <summary>Puts back what <see cref="Snapshot"/> returned.</summary>
+    public static void Restore(string snapshot)
+    {
+        lock (Gate)
+        {
+            if (Parse(snapshot) is not { } restored)
+                return;
+            (_layouts, _current) = restored;
+            _selected = null;
+            Save();
+        }
+
+        Bump();
+    }
+
+    private static string Unique(string name, NamedLayout? except)
+    {
+        var candidate = name;
+        for (var n = 2; _layouts!.Any(l => l != except && string.Equals(l.Name, candidate, StringComparison.OrdinalIgnoreCase)); n++)
+            candidate = $"{name} {n}";
+        return candidate;
+    }
 
     /// <summary>The values' fields in order (Mission Planner's HUD user items).</summary>
     public static IReadOnlyList<string> Values =>
@@ -274,7 +495,11 @@ public static class HudLayout
     internal static void ResetForTests()
     {
         lock (Gate)
-            _elements = null;
+        {
+            _layouts = null;
+            _current = 0;
+            _selected = null;
+        }
     }
 
     private static HudElement NewValue(string field, List<HudElement> list)
@@ -298,10 +523,10 @@ public static class HudLayout
     {
         lock (Gate)
         {
-            var list = _elements ??= Load();
+            var list = Current();
             change(list);
             if (save)
-                Save(list);
+                Save();
         }
 
         Bump();
@@ -313,6 +538,54 @@ public static class HudLayout
         Changed?.Invoke(null, EventArgs.Empty);
         HudOptions.RaiseChanged();
     }
+
+    /// <summary>The saved layouts; before there were any, the single layout of earlier versions plus "Video minimal".</summary>
+    private static List<NamedLayout> LoadLayouts()
+    {
+        if (Parse(Settings.Instance[LayoutsKey]) is { } saved)
+        {
+            _current = saved.Current;
+            return saved.Layouts;
+        }
+
+        _current = 0;
+        return
+        [
+            new NamedLayout { Name = DefaultName, Elements = Load() },
+            new NamedLayout { Name = VideoMinimalName, Elements = VideoMinimal() },
+        ];
+    }
+
+    private static (List<NamedLayout> Layouts, int Current)? Parse(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+        try
+        {
+            var saved = JsonSerializer.Deserialize<SavedLayouts>(json, Json);
+            if (saved?.Layouts == null)
+                return null;
+            var list = new List<NamedLayout>();
+            foreach (var l in saved.Layouts)
+            {
+                var name = (l?.Name ?? "").Trim();
+                if (name.Length == 0 || list.Count >= MaxLayouts || list.Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                list.Add(new NamedLayout { Name = name, Elements = Complete(l!.Elements ?? new List<HudElement>()) });
+            }
+
+            if (list.Count == 0)
+                return null;
+            return (list, Math.Max(0, list.FindIndex(l => l.Name == saved.Selected)));
+        }
+        catch (JsonException)
+        {
+            return null; // damaged: as if there were none
+        }
+    }
+
+    private static string Serialize() =>
+        JsonSerializer.Serialize(new SavedLayouts { Selected = _layouts![_current].Name, Layouts = _layouts }, Json);
 
     private static List<HudElement> Load()
     {
@@ -356,9 +629,10 @@ public static class HudLayout
         return list;
     }
 
-    private static void Save(List<HudElement> list)
+    private static void Save()
     {
-        Settings.Instance[LayoutKey] = JsonSerializer.Serialize(list, Json);
+        Settings.Instance[LayoutsKey] = Serialize();
+        Settings.Instance[LayoutKey] = JsonSerializer.Serialize(_layouts![_current].Elements, Json);
         Settings.Instance.Save();
     }
 

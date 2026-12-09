@@ -323,6 +323,16 @@ public sealed class VehicleLayer(FlightMapModel model) : MapLayer
     private static readonly Geometry BoatDeck = Build("M0,-12 L5,-2 L-5,-2 Z");
     private static readonly Geometry QuadNose = Build("M0,-13 L6,-4 L-6,-4 Z");
 
+    // top view, nose up: cabin tapering into the tail boom, a stabiliser, and the main rotor over the cabin
+    private static readonly Geometry HeliBody = Build(
+        "M0,-17 C6,-17 7.5,-9 6.5,-2 C5.5,4 2.5,7 2,10 L1.6,21 L6,21 L6,24.5 L-6,24.5 L-6,21 L-1.6,21 L-2,10 C-2.5,7 -5.5,4 -6.5,-2 C-7.5,-9 -6,-17 0,-17 Z");
+
+    private static readonly Geometry HeliNose = Build("M0,-14 L4.5,-7 L-4.5,-7 Z");
+    private static readonly Point HeliHub = new(0, -3);
+    private const double HeliRotor = 18;
+    private static readonly IPen HeliBlade = new Pen(Brushes.White, 2.6, lineCap: PenLineCap.Round);
+    private static readonly IPen HeliDisc = new Pen(new SolidColorBrush(Color.FromArgb(170, 255, 255, 255)), 1);
+
     public override void Render(DrawingContext ctx, MapViewport vp)
     {
         var m = model;
@@ -403,6 +413,17 @@ public sealed class VehicleLayer(FlightMapModel model) : MapLayer
                 ctx.DrawGeometry(fill, stroke, Boat);
                 if (!shadow)
                     ctx.DrawGeometry(Brushes.White, null, BoatDeck);
+                break;
+            case VehicleIconKind.Helicopter:
+                ctx.DrawGeometry(fill, stroke, HeliBody);
+                if (shadow)
+                    break;
+                ctx.DrawGeometry(Brushes.White, null, HeliNose);
+                ctx.DrawEllipse(RotorFill, HeliDisc, HeliHub, HeliRotor, HeliRotor);
+                const double blade = HeliRotor * 0.7071;
+                ctx.DrawLine(HeliBlade, HeliHub + new Point(-blade, -blade), HeliHub + new Point(blade, blade));
+                ctx.DrawLine(HeliBlade, HeliHub + new Point(-blade, blade), HeliHub + new Point(blade, -blade));
+                ctx.DrawEllipse(BodyFill, BodyStroke, HeliHub, 3, 3);
                 break;
             default:
             {

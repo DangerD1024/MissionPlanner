@@ -1,0 +1,129 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MissionPlanner.App.Core.ViewModels.FlightData"
+             xmlns:fd="using:MissionPlanner.App.Controls.FlightData"
+             xmlns:l="using:MissionPlanner.App.Localization"
+             x:Class="MissionPlanner.App.Views.FlightData.HudEditorView"
+             x:DataType="vm:HudEditorViewModel">
+
+  <UserControl.Styles>
+    <Style Selector="TextBlock.field">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="ListBox.compact ListBoxItem">
+      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+  </UserControl.Styles>
+
+  <!-- the HUD editor, in its own window beside the HUD while "Edit HUD…" is on -->
+  <DockPanel Margin="14">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto">
+      <TextBlock Classes="h2" Text="{l:Tr 'Edit HUD'}" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+        <Button Content="{l:Tr 'Cancel'}" Command="{Binding CancelCommand}"
+                ToolTip.Tip="{l:Tr 'Put every layout back as it was when the editor opened'}" />
+        <Button Classes="accent" Content="{l:Tr 'Done'}" Command="{Binding DoneCommand}" ToolTip.Tip="{l:Tr 'Keep the changes'}" />
+      </StackPanel>
+    </Grid>
+
+    <TextBlock DockPanel.Dock="Top" Classes="muted" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"
+               Text="{l:Tr 'Drag an element on the HUD to move it. Click it there or in the list to change how it looks.'}" />
+
+    <!-- layouts -->
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,10,0,0">
+      <TextBlock Classes="field" Text="{l:Tr 'Layout'}" />
+      <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding LayoutNames}"
+                SelectedItem="{Binding SelectedLayoutName}" ToolTip.Tip="{l:Tr 'The layout the HUD shows and the editor changes'}" />
+      <Button Grid.Column="2" Content="⋯" Padding="10,4" ToolTip.Tip="{l:Tr 'New, rename, delete or reset the layout'}">
+        <Button.Flyout>
+          <MenuFlyout>
+            <MenuItem Header="{l:Tr 'New layout…'}" Command="{Binding NewLayoutCommand}" />
+            <MenuItem Header="{l:Tr 'Rename layout…'}" Command="{Binding RenameLayoutCommand}" />
+            <MenuItem Header="{l:Tr 'Delete layout'}" Command="{Binding DeleteLayoutCommand}" IsEnabled="{Binding CanDeleteLayout}" />
+            <Separator />
+            <MenuItem Header="{l:Tr 'Reset layout…'}" Command="{Binding ResetLayoutCommand}" />
+          </MenuFlyout>
+        </Button.Flyout>
+      </Button>
+    </Grid>
+
+    <!-- adding telemetry values -->
+    <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,12,0,0">
+      <TextBlock Classes="section" Text="{l:Tr 'Add a telemetry value'}" />
+      <TextBox Text="{Binding Filter}" PlaceholderText="{l:Tr 'Search values (alt, gps, ch3...)'}" />
+      <ListBox x:Name="Picker" Classes="compact" Height="150" ItemsSource="{Binding Fields}" SelectedItem="{Binding SelectedField}"
+               Background="{DynamicResource Bg1}" CornerRadius="6" />
+      <Button Classes="accent" HorizontalAlignment="Right" Content="{l:Tr 'Add to HUD'}" Command="{Binding AddValueCommand}"
+              ToolTip.Tip="{l:Tr 'Double-click a line to add it too'}" />
+    </StackPanel>
+
+    <!-- the selected element -->
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource Bg1}" CornerRadius="6" Padding="10" Margin="0,12,0,0">
+      <Panel>
+        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding !HasSelection}"
+                   Text="{l:Tr 'Click an element on the HUD or in the list to change it.'}" />
+        <StackPanel Spacing="8" IsVisible="{Binding HasSelection}">
+          <TextBlock Classes="section" Text="{l:TrBind {Binding SelectedTitle}}" TextTrimming="CharacterEllipsis" />
+          <Grid ColumnDefinitions="74,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+            <TextBlock Classes="field" Text="{l:Tr 'Size'}" />
+            <ComboBox Grid.Column="1" Width="130" ItemsSource="{x:Static vm:HudEditorViewModel.Sizes}" SelectedItem="{Binding SelectedSize}" />
+
+            <TextBlock Grid.Row="1" Classes="field" Text="{l:Tr 'Colour'}" />
+            <ComboBox Grid.Row="1" Grid.Column="1" Width="130" ItemsSource="{x:Static vm:HudEditorViewModel.Colors}"
+                      SelectedItem="{Binding SelectedColor}" ToolTip.Tip="{l:Tr 'Warnings still turn amber or red'}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:HudColorChoice">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Border Width="13" Height="13" CornerRadius="7" BorderBrush="#60808080" BorderThickness="1" VerticalAlignment="Center"
+                            Background="{Binding Swatch, Converter={x:Static fd:HexBrushConverter.Instance}}" />
+                    <TextBlock Text="{l:TrBind {Binding Name}}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <TextBlock Grid.Row="2" Classes="field" Text="{l:Tr 'Opacity'}" />
+            <ComboBox Grid.Row="2" Grid.Column="1" Width="130" ItemsSource="{x:Static vm:HudEditorViewModel.Opacities}"
+                      SelectedItem="{Binding SelectedOpacity}" />
+
+            <CheckBox Grid.Row="3" Grid.Column="1" Content="{l:Tr 'Background box'}" IsChecked="{Binding SelectedBackground}"
+                      IsVisible="{Binding CanMove}" ToolTip.Tip="{l:Tr 'A dark box behind the element, for reading it over bright video'}" />
+          </Grid>
+          <WrapPanel>
+            <Button Content="{l:Tr 'Reset position and style'}" Command="{Binding ResetElementCommand}" Padding="8,3" Margin="0,0,6,4" />
+            <Button Content="{l:Tr 'Bring to front'}" Command="{Binding BringToFrontCommand}" Padding="8,3" Margin="0,0,6,4"
+                    IsVisible="{Binding CanMove}" />
+            <Button Classes="danger" Content="{l:TrBind {Binding RemoveText}}" Command="{Binding RemoveElementCommand}" Padding="8,3"
+                    Margin="0,0,0,4" />
+          </WrapPanel>
+        </StackPanel>
+      </Panel>
+    </Border>
+
+    <!-- every element of the layout -->
+    <DockPanel Margin="0,12,0,0">
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+        <TextBlock Classes="section" Text="{l:Tr 'Elements'}" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Content="{l:Tr 'Show all'}" Command="{Binding ShowAllCommand}" Padding="8,2" />
+      </Grid>
+      <ListBox Classes="compact" ItemsSource="{Binding Elements}" SelectedItem="{Binding SelectedElement}"
+               Background="{DynamicResource Bg1}" CornerRadius="6">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:HudElementRow">
+            <Grid ColumnDefinitions="Auto,*" Background="Transparent">
+              <CheckBox IsChecked="{Binding IsVisible}" MinHeight="0" MinWidth="0" Margin="0,0,6,0"
+                        ToolTip.Tip="{l:Tr 'Drawn on the HUD'}" />
+              <TextBlock Grid.Column="1" Text="{l:TrBind {Binding Name}}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+  </DockPanel>
+</UserControl>

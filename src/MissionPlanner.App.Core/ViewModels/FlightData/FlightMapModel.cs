@@ -11,6 +11,7 @@ public enum VehicleIconKind
     Plane,
     Rover,
     Boat,
+    Helicopter,
 }
 
 public static class VehicleIcons
@@ -31,12 +32,13 @@ public static class VehicleIcons
             case MAVLink.MAV_TYPE.SURFACE_BOAT:
             case MAVLink.MAV_TYPE.SUBMARINE:
                 return VehicleIconKind.Boat;
+            case MAVLink.MAV_TYPE.HELICOPTER:
+                return VehicleIconKind.Helicopter;
             case MAVLink.MAV_TYPE.QUADROTOR:
             case MAVLink.MAV_TYPE.HEXAROTOR:
             case MAVLink.MAV_TYPE.OCTOROTOR:
             case MAVLink.MAV_TYPE.TRICOPTER:
             case MAVLink.MAV_TYPE.COAXIAL:
-            case MAVLink.MAV_TYPE.HELICOPTER:
             case MAVLink.MAV_TYPE.DODECAROTOR:
             case MAVLink.MAV_TYPE.DECAROTOR:
                 return VehicleIconKind.Multirotor;
