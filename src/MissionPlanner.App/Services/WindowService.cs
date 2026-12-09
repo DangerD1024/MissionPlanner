@@ -17,6 +17,19 @@ public sealed class WindowService : IWindowService
     public void Show(PageViewModel page, double width = 1100, double height = 750)
     {
         var window = Create(page, width, height);
+        // a page that closes itself (the HUD editor's Done and Cancel): a tool window that stays over the main one
+        if (page is IDialogPage dialog)
+        {
+            EventHandler<bool> handler = (_, _) => window.Close();
+            dialog.CloseRequested += handler;
+            window.Closed += (_, _) => dialog.CloseRequested -= handler;
+            if (Owner is { IsVisible: true } owner)
+            {
+                window.Show(owner);
+                return;
+            }
+        }
+
         window.Show();
     }
 

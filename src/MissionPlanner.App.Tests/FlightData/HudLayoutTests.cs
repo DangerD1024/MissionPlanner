@@ -8,7 +8,7 @@ namespace MissionPlanner.App.Tests.FlightData;
 [DoNotParallelize]
 public class HudLayoutTests
 {
-    private static readonly string[] Keys = [HudLayout.LayoutKey, HudLayout.EditKey, HudOptions.UserItemsKey];
+    private static readonly string[] Keys = [HudLayout.LayoutKey, HudLayout.LayoutsKey, HudLayout.EditKey, HudOptions.UserItemsKey];
     private readonly Dictionary<string, string?> _saved = new();
 
     [TestInitialize]
@@ -166,5 +166,138 @@ public class HudLayoutTests
         Assert.IsTrue(HudLayout.Editable);
         HudLayout.Editable = false;
         Assert.IsFalse(HudLayout.Editable);
+    }
+
+    // ---- named layouts ----
+
+    [TestMethod]
+    public void StartsWithTheOldLayoutAsDefaultAndTheVideoPreset()
+    {
+        // a layout saved by an earlier version: one element moved
+        HudLayout.Update("Mode", e => e with { Dx = 0.1 });
+        var old = Settings.Instance[HudLayout.LayoutKey];
+        Settings.Instance.Remove(HudLayout.LayoutsKey);
+        Settings.Instance[HudLayout.LayoutKey] = old;
+        HudLayout.ResetForTests();
+
+        CollectionAssert.AreEqual(new[] { HudLayout.DefaultName, HudLayout.VideoMinimalName }, HudLayout.LayoutNames.ToArray());
+        Assert.AreEqual(HudLayout.DefaultName, HudLayout.CurrentName);
+        Assert.AreEqual(0.1, HudLayout.Find("Mode")!.Dx, 1e-9);
+
+        Assert.IsTrue(HudLayout.Select(HudLayout.VideoMinimalName));
+        Assert.IsFalse(HudLayout.Find("SpeedTape")!.Visible);
+        Assert.IsTrue(HudLayout.Find("Mode")!.Background);
+        CollectionAssert.AreEqual(new[] { "alt" }, HudLayout.Values.ToArray());
+        Assert.IsFalse(HudLayout.Select("no such layout"));
+    }
+
+    [TestMethod]
+    public void EachLayoutKeepsItsOwnElementsAcrossARestart()
+    {
+        Assert.AreEqual("Racing", HudLayout.AddLayout(" Racing "));
+        Assert.AreEqual("Racing", HudLayout.CurrentName);
+        HudLayout.Remove("AltTape");
+        HudLayout.Update("Battery", e => e with { Size = 2, Color = "#ff4d4d" });
+        HudLayout.AddValue("rssi");
+
+        // the copy's source is untouched
+        HudLayout.Select(HudLayout.DefaultName);
+        Assert.IsTrue(HudLayout.Find("AltTape")!.Visible);
+        Assert.AreEqual(0, HudLayout.Values.Count);
+
+        HudLayout.Select("Racing");
+        HudLayout.ResetForTests(); // "restart": read from the settings again
+        Assert.AreEqual("Racing", HudLayout.CurrentName);
+        Assert.IsFalse(HudLayout.Find("AltTape")!.Visible);
+        Assert.AreEqual(2, HudLayout.Find("Battery")!.Size, 1e-9);
+        Assert.AreEqual("#ff4d4d", HudLayout.Find("Battery")!.Color);
+        CollectionAssert.AreEqual(new[] { "rssi" }, HudLayout.Values.ToArray());
+        // older versions read the selected layout from the old key
+        StringAssert.Contains(Settings.Instance[HudLayout.LayoutKey], "rssi");
+    }
+
+    [TestMethod]
+    public void LayoutsAreAddedRenamedAndDeletedWithUniqueNames()
+    {
+        Assert.IsNull(HudLayout.AddLayout("  "));
+        Assert.AreEqual("Default 2", HudLayout.AddLayout("default")?.Replace("default", "Default"));
+        Assert.AreEqual(3, HudLayout.LayoutNames.Count);
+
+        Assert.IsFalse(HudLayout.RenameLayout("default 2", HudLayout.VideoMinimalName), "name taken");
+        Assert.IsFalse(HudLayout.RenameLayout("default 2", " "));
+        Assert.IsTrue(HudLayout.RenameLayout("default 2", "Night"));
+        Assert.AreEqual("Night", HudLayout.CurrentName);
+
+        Assert.IsTrue(HudLayout.DeleteLayout("Night"));
+        Assert.AreEqual(HudLayout.VideoMinimalName, HudLayout.CurrentName, "the one before it");
+        Assert.IsTrue(HudLayout.DeleteLayout(HudLayout.VideoMinimalName));
+        Assert.IsFalse(HudLayout.DeleteLayout(HudLayout.DefaultName), "the last layout stays");
+        CollectionAssert.AreEqual(new[] { HudLayout.DefaultName }, HudLayout.LayoutNames.ToArray());
+    }
+
+    [TestMethod]
+    public void ResetPutsTheVideoPresetBackAndSnapshotsRestoreEverything()
+    {
+        var snapshot = HudLayout.Snapshot();
+
+        HudLayout.Select(HudLayout.VideoMinimalName);
+        HudLayout.Show(HudElementKind.SpeedTape);
+        HudLayout.Reset();
+        Assert.IsFalse(HudLayout.Find("SpeedTape")!.Visible);
+
+        HudLayout.AddLayout("Extra");
+        HudLayout.Remove("Mode");
+        HudLayout.DeleteLayout(HudLayout.DefaultName);
+
+        HudLayout.Restore(snapshot);
+        CollectionAssert.AreEqual(new[] { HudLayout.DefaultName, HudLayout.VideoMinimalName }, HudLayout.LayoutNames.ToArray());
+        Assert.AreEqual(HudLayout.DefaultName, HudLayout.CurrentName);
+        Assert.IsTrue(HudLayout.Find("Mode")!.Visible);
+    }
+
+    [TestMethod]
+    public void TheEditorFollowsTheHudAndCancelUndoesEverything()
+    {
+        var dialogs = new MissionPlanner.App.Tests.ConfigScreens.FakeDialogs();
+        var services = new MissionPlanner.App.Core.Services.AppServices(
+            new MissionPlanner.App.Tests.ConfigScreens.InlineDispatcher(), dialogs, new MissionPlanner.App.Tests.ConfigScreens.FakeWindows());
+        var editor = new HudEditorViewModel(services);
+        Assert.IsTrue(HudLayout.Editable, "the HUD can be dragged while the editor is open");
+        Assert.AreEqual(HudLayout.DefaultName, editor.SelectedLayoutName);
+        Assert.IsFalse(editor.HasSelection);
+
+        // clicked on the HUD: the editor shows it
+        HudLayout.Selected = "Battery";
+        Assert.AreEqual("Battery", editor.SelectedElement?.Id);
+        editor.SelectedSize = HudEditorViewModel.Sizes.Single(s => s.Value == 2);
+        editor.SelectedBackground = true;
+        Assert.AreEqual(2, HudLayout.Find("Battery")!.Size, 1e-9);
+        Assert.IsTrue(HudLayout.Find("Battery")!.Background);
+
+        // the list's switch hides and shows
+        var tape = editor.Elements.Single(r => r.Id == "AltTape");
+        tape.IsVisible = false;
+        Assert.IsFalse(HudLayout.Find("AltTape")!.Visible);
+
+        // a value is added and selected
+        editor.Filter = "rssi";
+        editor.SelectedField = editor.Fields.First(f => f.Name == "rssi");
+        editor.AddValueCommand.Execute(null);
+        Assert.AreEqual(HudElementKind.Value, editor.SelectedElement?.Kind);
+        Assert.IsTrue(editor.IsValue);
+
+        // another layout
+        editor.SelectedLayoutName = HudLayout.VideoMinimalName;
+        Assert.AreEqual(HudLayout.VideoMinimalName, HudLayout.CurrentName);
+        Assert.IsFalse(editor.Elements.Single(r => r.Id == "SpeedTape").IsVisible);
+
+        editor.CancelCommand.Execute(null);
+        editor.OnHidden();
+        Assert.AreEqual(HudLayout.DefaultName, HudLayout.CurrentName);
+        Assert.AreEqual(1, HudLayout.Find("Battery")!.Size, 1e-9);
+        Assert.IsTrue(HudLayout.Find("AltTape")!.Visible);
+        Assert.AreEqual(0, HudLayout.Values.Count);
+        Assert.IsFalse(HudLayout.Editable);
+        Assert.IsNull(HudLayout.Selected);
     }
 }

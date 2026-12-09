@@ -82,9 +82,28 @@ public static class HudEditMenu
         }));
         menu.Items.Add(Item("Reset HUD layout", HudLayout.Reset));
         menu.Items.Add(ThemeMenu());
+        menu.Items.Add(BuildLayoutMenu());
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Finish editing the HUD", () => HudLayout.Editable = false));
         return menu;
+    }
+
+    /// <summary>The HUD layouts, to switch between them without opening the editor.</summary>
+    internal static MenuItem BuildLayoutMenu()
+    {
+        var root = new MenuItem { Header = L.Tr("HUD layout") };
+        var current = HudLayout.CurrentName;
+        foreach (var name in HudLayout.LayoutNames)
+        {
+            var item = new MenuItem
+            {
+                Header = L.Tr(name), ToggleType = MenuItemToggleType.Radio, GroupName = "hud-layout", IsChecked = name == current,
+            };
+            item.Click += (_, _) => HudLayout.Select(name);
+            root.Items.Add(item);
+        }
+
+        return root;
     }
 
     /// <summary>"HUD theme": the themes, the one in use checked; picking one redraws every HUD.</summary>

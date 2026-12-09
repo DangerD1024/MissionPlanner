@@ -37,10 +37,8 @@ public static class HudVideoMenu
             // the HUD editor (drag elements, right-click to style, add or remove them)
             menu.Items.Add(new Separator());
             menu.Items.Add(HudEditMenu.ThemeMenu());
-            var edit = Item("Edit HUD layout", () => Core.ViewModels.FlightData.HudLayout.Editable = !Core.ViewModels.FlightData.HudLayout.Editable);
-            edit.ToggleType = MenuItemToggleType.CheckBox;
-            edit.IsChecked = Core.ViewModels.FlightData.HudLayout.Editable;
-            menu.Items.Add(edit);
+            menu.Items.Add(HudEditMenu.BuildLayoutMenu());
+            menu.Items.Add(Item("Edit HUD…", () => Core.ViewModels.FlightData.HudEditorViewModel.Open(vm.Services)));
         };
         return menu;
     }
