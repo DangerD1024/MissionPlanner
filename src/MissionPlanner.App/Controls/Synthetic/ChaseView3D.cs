@@ -150,13 +150,20 @@ public sealed class ChaseView3D : Control
             DrawLabel(ctx, status, new Point(14, message != null ? 44 : 14), 12);
         DrawLabel(ctx, L.Tr("Drag to orbit · wheel to zoom · double-click: follow behind the vehicle"), new Point(10, Bounds.Height - 30), 11);
 
-        // the map data's licence asks for its credit wherever it is shown
-        if (_bitmap != null && _view?.FrameAttribution is { } credit)
+        // the map data's licence asks for its credit wherever it is shown: its own block above the
+        // hint, wrapped to the panel's width (the Cesium/Google credits run long), right-aligned
+        if (_bitmap != null && _view?.FrameAttribution is { } credit && credit.Length > 0)
         {
-            var t = new FormattedText(credit, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, 10, Brushes.White);
-            // above the hint when the panel is too narrow for both on one line
-            var y = Bounds.Width < 640 ? Bounds.Height - 52 : Bounds.Height - 30;
-            DrawLabel(ctx, credit, new Point(Math.Max(10, Bounds.Width - t.Width - 10), y), 10);
+            var t = new FormattedText(credit, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, 9, Brushes.White)
+            {
+                MaxTextWidth = Math.Max(120, Bounds.Width - 32),
+                TextAlignment = TextAlignment.Right,
+                MaxLineCount = 3,
+                Trimming = TextTrimming.CharacterEllipsis,
+            };
+            var at = new Point(Math.Max(10, Bounds.Width - t.Width - 12), Bounds.Height - 36 - t.Height);
+            ctx.FillRectangle(HintBg, new Rect(at.X - 5, at.Y - 2, t.Width + 10, t.Height + 4), 4);
+            ctx.DrawText(t, at);
         }
 
         DrawReadout(ctx);

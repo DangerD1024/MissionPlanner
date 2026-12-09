@@ -96,6 +96,21 @@ public sealed class SyntheticView : IFrameSource, IDisposable
     /// </summary>
     public string? FrameAttribution { get; private set; }
 
+    /// <summary>The imagery provider's own copyright line, else its name ("Imagery: …").</summary>
+    internal static string? ImageryCredit(GMapProvider? provider)
+    {
+        if (provider == null)
+            return null;
+        var c = provider.Copyright?.Trim();
+        return string.IsNullOrEmpty(c) ? "Imagery: " + provider.Name : c;
+    }
+
+    internal static string? JoinCredits(params string?[] parts)
+    {
+        var s = string.Join(" · ", parts.Where(x => !string.IsNullOrWhiteSpace(x)));
+        return s.Length == 0 ? null : s;
+    }
+
     internal void Publish(byte[]? bgra, int w, int h, (double, double, double) attitudeOfThisRender, double tiltOfThisRender = 0,
         string? attribution = null)
     {
@@ -496,8 +511,9 @@ public sealed partial class SyntheticScene
 
             view.Target.Bind();
             var drawn = renderer.Draw(setup, patches, w, h, buildings, cesium == null ? null : s => DrawCesium(gl, renderer, s, p, w, h), detail);
-            // the credits the data on screen requires: OpenStreetMap buildings, or Cesium / Google
-            var credit = drawn > 0 ? Buildings?.Source.Attribution : cesium?.Attribution;
+            // the credits the data on screen requires: Cesium / Google, or the map imagery draped on the
+            // terrain plus the OpenStreetMap buildings when any are drawn
+            var credit = cesium?.Attribution ?? SyntheticView.JoinCredits(SyntheticView.ImageryCredit(Imagery()), drawn > 0 ? Buildings?.Source.Attribution : null);
             if (view.Target.Read())
                 view.Publish(view.Target.Pixels, w, h, (p.Roll, p.Pitch, p.Yaw), tilt, credit);
             else

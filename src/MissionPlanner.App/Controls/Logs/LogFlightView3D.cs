@@ -212,10 +212,15 @@ public sealed class LogFlightView3D : Control
             DrawLabel(ctx, Text(L.Tr("Drag to orbit · right-drag to pan · wheel to zoom · click the path to go there · double-click: whole flight"), 11),
                 new Point(10, Bounds.Height - 28));
 
-        if (_bitmap != null && _scene?.Attribution is { } credit)
+        // the data credits, wrapped to the panel's width (Cesium/Google credits run long), above the hint
+        if (_bitmap != null && _scene?.Attribution is { Length: > 0 } credit)
         {
-            var t = Text(credit, 10);
-            DrawLabel(ctx, t, new Point(Bounds.Width - t.Width - 10, Bounds.Height - 52));
+            var t = Text(credit, 9);
+            t.MaxTextWidth = Math.Max(120, Bounds.Width - 32);
+            t.TextAlignment = TextAlignment.Right;
+            t.MaxLineCount = 3;
+            t.Trimming = TextTrimming.CharacterEllipsis;
+            DrawLabel(ctx, t, new Point(Math.Max(10, Bounds.Width - t.Width - 12), Bounds.Height - 36 - t.Height));
         }
     }
 

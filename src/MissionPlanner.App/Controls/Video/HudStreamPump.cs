@@ -130,13 +130,11 @@ public sealed class HudStreamPump
             source.Frames.TryRead(ref _sequence, _reader);
             _hud.VideoFrame = _frame;
             _hud.AttitudeOverride = (source as SyntheticView)?.FrameAttitude;
-            _hud.Attribution = (source as SyntheticView)?.FrameAttribution;
         }
         else
         {
             _hud.VideoFrame = null;
             _hud.AttitudeOverride = null;
-            _hud.Attribution = null;
         }
 
         _hud.ShowOverlay = s.ShowOsd;
