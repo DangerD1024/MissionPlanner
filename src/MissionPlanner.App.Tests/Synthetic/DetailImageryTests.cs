@@ -35,10 +35,12 @@ public class DetailImageryTests
         Assert.IsLessThanOrEqualTo(12, Math.Max(fit.TilesX, fit.TilesY));
         var nearMpp = Drape.MetresPerPixel(Lat, fit.Zoom);
         Assert.AreEqual(0.98, nearMpp, 0.02);
-        // a larger hi-res preload radius trades zoom for coverage: 8 km gives zoom 16, 2 m a pixel
+        // a larger hi-res preload radius trades zoom for coverage within one texture of at most 16 tiles
+        // a side: 8 km gives zoom 14, about 8 m a pixel
         var wide = PatchSpec.NearFor(SyntheticScene.MaxHighres);
         var wideFit = Drape.Fit(frame, wide.Half, wide.ImageryZoom, wide.MaxImageryTiles);
-        Assert.AreEqual(16, wideFit.Zoom);
+        Assert.AreEqual(14, wideFit.Zoom);
+        Assert.IsLessThanOrEqualTo(PatchSpec.MaxNearImageryTiles, Math.Max(wideFit.TilesX, wideFit.TilesY));
         TestContext.WriteLine($"near 1.2 km: z{fit.Zoom} {fit.TilesX}x{fit.TilesY} tiles {nearMpp:0.00} m/px; " +
                               $"near 8 km: z{wideFit.Zoom} {wideFit.TilesX}x{wideFit.TilesY} tiles {Drape.MetresPerPixel(Lat, wideFit.Zoom):0.00} m/px; " +
                               $"far: z{PatchSpec.Far.ImageryZoom} {Drape.MetresPerPixel(Lat, PatchSpec.Far.ImageryZoom):0.0} m/px; " +

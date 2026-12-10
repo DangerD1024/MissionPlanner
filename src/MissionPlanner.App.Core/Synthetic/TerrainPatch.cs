@@ -18,12 +18,22 @@ public sealed record PatchSpec(double Half, int GridSize, int DemZoom, int Image
         DemZoom = Far.DemZoom - Math.Max(0, (int)Math.Ceiling(Math.Log2(half / Far.Half))),
     };
 
-    /// <summary>Hi-res preload radius: grows the sharp-imagery patch and budgets more tiles so
-    /// the imagery zoom is retained (hi-res map tiles preloaded) out to <paramref name="half"/> m.</summary>
+    /// <summary>
+    /// Tiles a side the near drape grows to at most (4096 px, 64 MiB): it is one texture, rebuilt every
+    /// few hundred metres and uploaded on the render thread that every view and the stream share.
+    /// </summary>
+    public const int MaxNearImageryTiles = 16;
+
+    /// <summary>Tiles a side that would keep the near imagery's zoom out to <paramref name="half"/> m.</summary>
+    internal static int NearTilesWanted(double half) => (int)Math.Ceiling(Near.MaxImageryTiles * half / Near.Half);
+
+    /// <summary>Hi-res preload radius: grows the sharp-imagery patch and budgets more tiles, up to
+    /// <see cref="MaxNearImageryTiles"/> a side, so the imagery zoom is kept as far out as that allows;
+    /// beyond it the zoom drops.</summary>
     public static PatchSpec NearFor(double half) => Near with
     {
         Half = half,
-        MaxImageryTiles = Math.Clamp((int)Math.Ceiling(Near.MaxImageryTiles * half / Near.Half), Near.MaxImageryTiles, 48),
+        MaxImageryTiles = Math.Clamp(NearTilesWanted(half), Near.MaxImageryTiles, MaxNearImageryTiles),
     };
 }
 
