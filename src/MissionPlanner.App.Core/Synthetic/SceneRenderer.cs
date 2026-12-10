@@ -418,21 +418,24 @@ internal sealed unsafe class SceneRenderer : IDisposable
         }
 
         var list = patches.OrderBy(p => p.Patch.Patch.Spec.Half).ToArray();
-        var first = true;
-        foreach (var (p, offset) in list)
+        // finest first: each patch marks what it covered with its own stencil bit and is kept out of the
+        // pixels of the finer ones (their bits), while its own hills still hide each other by depth
+        for (var i = 0; i < list.Length; i++)
         {
-            _gl.StencilMask(first ? 0xffu : 0u);
-            _gl.StencilFunc(first ? StencilFunction.Always : StencilFunction.Equal, first ? 1 : 0, 0xff);
-            _gl.StencilOp(StencilOp.Keep, StencilOp.Keep, first ? StencilOp.Replace : StencilOp.Keep);
+            var (p, offset) = list[i];
+            var bit = 1u << Math.Min(i, 7);
+            var coarserFollows = i < list.Length - 1;
+            _gl.StencilMask(coarserFollows ? bit : 0u);
+            _gl.StencilFunc(StencilFunction.Equal, (int)bit, bit - 1);
+            _gl.StencilOp(StencilOp.Keep, StencilOp.Keep, StencilOp.Replace);
             _gl.Uniform1(_gl.GetUniformLocation(_terrainProgram, "u_skipMissing"),
-                first && list.Length > 1 && !p.Patch.ImageryComplete ? 1 : 0);
+                coarserFollows && !p.Patch.ImageryComplete ? 1 : 0);
             SetVec3(_terrainProgram, "u_offset", offset);
             _gl.Uniform1(_gl.GetUniformLocation(_terrainProgram, "u_hasTex"), p.Texture != 0 ? 1 : 0);
             _gl.ActiveTexture(TextureUnit.Texture0);
             _gl.BindTexture(TextureTarget.Texture2D, p.Texture);
             _gl.BindVertexArray(p.Vao);
             _gl.DrawElements(PrimitiveType.Triangles, p.IndexCount, DrawElementsType.UnsignedInt, (void*)0);
-            first = false;
         }
 
         if (hasDetail)

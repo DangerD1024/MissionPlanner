@@ -237,6 +237,73 @@ public class DetailImageryTests
         "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//2Q==");
 
     [TestMethod]
+    public void ALargerHiResRadiusNeverBlursTheGroundByTheVehicle()
+    {
+        // the report: hi-res preload at its maximum made the ground near the vehicle coarse, because the
+        // one near texture was stretched over the whole radius. The near patch now stops where its zoom
+        // holds, and a ring with its own texture covers the rest.
+        var frame = new LocalFrame(Lat, Lng);
+        var sharpest = Drape.Fit(frame, PatchSpec.Near.Half, PatchSpec.Near.ImageryZoom, PatchSpec.Near.MaxImageryTiles).Zoom;
+        var midZoom = int.MaxValue;
+        foreach (var radius in new[] { SyntheticScene.MinHighres, SyntheticScene.DefaultHighres, 1600, 2400, 4000, 6000, SyntheticScene.MaxHighres })
+        {
+            var near = PatchSpec.NearFor(Math.Min(radius, PatchSpec.MaxNearHalf));
+            Assert.AreEqual(sharpest, Drape.Fit(frame, near.Half, near.ImageryZoom, near.MaxImageryTiles).Zoom, $"near patch at {radius} m");
+            if (radius <= PatchSpec.MaxNearHalf)
+                continue;
+            var mid = PatchSpec.MidFor(radius);
+            Assert.AreEqual(radius, mid.Half);
+            var fit = Drape.Fit(frame, mid.Half, mid.ImageryZoom, mid.MaxImageryTiles);
+            Assert.IsLessThanOrEqualTo(PatchSpec.MaxMidImageryTiles, Math.Max(fit.TilesX, fit.TilesY));
+            Assert.IsGreaterThan(PatchSpec.Far.ImageryZoom, fit.Zoom, $"the ring at {radius} m is sharper than the landscape");
+            Assert.IsLessThanOrEqualTo(midZoom, fit.Zoom);
+            midZoom = fit.Zoom;
+            Assert.IsTrue(mid.DemZoom >= PatchSpec.Far.DemZoom && mid.DemZoom <= PatchSpec.Near.DemZoom);
+            TestContext.WriteLine($"{radius} m: ring z{fit.Zoom} {fit.TilesX}x{fit.TilesY}, dem z{mid.DemZoom}");
+        }
+    }
+
+    [TestMethod]
+    [Timeout(120000, CooperativeCancellation = true)]
+    public void AViewWhereNothingMovesIsNotDrawnSixtyTimesASecond()
+    {
+        // the report: a lot of CPU with the 3D view open and nothing happening. Every view was drawn and
+        // read back on every tick whether or not anything had changed.
+        var scene = new SyntheticScene(new TerrainSource(Path.Combine(Path.GetTempPath(), "mp3-test-idle-" + Guid.NewGuid().ToString("N")))) { Imagery = () => null };
+        var pose = new VehiclePose(Lat, Lng, 230, 0, 0, 60, 0, 0, 0, true, true, VehicleShape.Multirotor, GroundGuessMsl: 200);
+        using var view = scene.Acquire(SyntheticViewKind.Chase);
+        view.Width = 320;
+        view.Height = 180;
+        view.OrbitHeading = 60;
+        view.OrbitElevation = 25;
+        view.Distance = 60;
+
+        long Frames(TimeSpan time, Func<int, VehiclePose> at)
+        {
+            var from = view.Frames.Sequence;
+            var clock = Stopwatch.StartNew();
+            for (var i = 0; clock.Elapsed < time; i++)
+            {
+                scene.UpdatePose(at(i));
+                Thread.Sleep(20);
+                if (scene.Error != null)
+                    Assert.Inconclusive(scene.Error);
+            }
+
+            return view.Frames.Sequence - from;
+        }
+
+        Frames(TimeSpan.FromSeconds(4), _ => pose); // the ground and the first frames
+        if (view.Frames.Sequence == 0)
+            Assert.Inconclusive("the 3D view drew nothing here");
+        var idle = Frames(TimeSpan.FromSeconds(3), _ => pose);
+        var moving = Frames(TimeSpan.FromSeconds(3), i => pose with { Yaw = 60 + i * 0.5 });
+        TestContext.WriteLine($"3 s still: {idle} frames; 3 s turning: {moving} frames");
+        Assert.IsLessThan(30, idle, "a still picture is refreshed about once a second, not drawn every tick");
+        Assert.IsGreaterThan(60, moving, "and drawn at full rate again as soon as something moves");
+    }
+
+    [TestMethod]
     public void TheArcGisNoDataTileCountsAsNoTile()
     {
         var esri = EsriWorldImageryProvider.Instance;

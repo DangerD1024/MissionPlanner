@@ -53,6 +53,10 @@ public sealed class SyntheticView : IFrameSource, IDisposable
 
     internal long LastDrawTicks;
 
+    /// <summary>What the last draw was made from, and how many draws in a row that has been the same.</summary>
+    internal int LastDrawKey;
+    internal int SameDraws;
+
     /// <summary>First person: how far below the middle the horizon sits (the HUD draws it 8·scale px low).</summary>
     public float CentreDownFraction { get; set; }
 
@@ -319,15 +323,18 @@ public sealed partial class SyntheticScene
 
     // ---- render thread -----------------------------------------------------------------------
 
-    private SceneRenderer.GpuPatch? _far, _near;
-    private Task<TerrainPatch>? _farBuild, _nearBuild;
+    private SceneRenderer.GpuPatch? _far, _near, _mid;
+    private Task<TerrainPatch>? _farBuild, _nearBuild, _midBuild;
+
+    /// <summary>The ring between the near patch and the landscape, when the hi-res radius is past the near patch's reach.</summary>
+    internal TerrainPatch? ShownMid => _mid?.Patch;
     private readonly DetailImagery _detail = new();
     private SceneRenderer.GpuDetail? _gpuDetail;
 
     /// <summary>What textures the ground now (render thread's view; for diagnostics and tests).</summary>
     internal (TerrainPatch? Near, TerrainPatch? Far, DetailDrape? Detail) Shown => (_near?.Patch, _far?.Patch, _gpuDetail?.Drape);
 
-    private double _farRetryAt, _nearRetryAt;
+    private double _farRetryAt, _nearRetryAt, _midRetryAt;
     private CancellationTokenSource _builds = new();
     private readonly Dictionary<(int X, int Y), SceneRenderer.GpuBuildings> _gpuBuildings = new();
     private int _buildingsVersion = -1;
@@ -392,7 +399,8 @@ public sealed partial class SyntheticScene
                 DisposeCesium();
                 renderer?.Free(_far);
                 renderer?.Free(_near);
-                _far = _near = null;
+                renderer?.Free(_mid);
+                _far = _near = _mid = null;
                 renderer?.Free(_gpuDetail);
                 _gpuDetail = null;
                 _detail.Reset();
@@ -403,7 +411,7 @@ public sealed partial class SyntheticScene
                 _buildingGround = null;
                 _builds.Cancel();
                 _builds = new CancellationTokenSource();
-                _farBuild = _nearBuild = null;
+                _farBuild = _nearBuild = _midBuild = null;
                 renderer?.Dispose();
             }
             catch (Exception)
@@ -487,7 +495,7 @@ public sealed partial class SyntheticScene
 
         var patches = new List<(SceneRenderer.GpuPatch, Vector3)>();
         var cesium = UpdateCesium(p);
-        foreach (var g in new[] { _far, _near })
+        foreach (var g in new[] { _far, _mid, _near })
         {
             if (g == null || cesium?.ReplacesTerrain == true)
                 continue;
@@ -518,6 +526,27 @@ public sealed partial class SyntheticScene
                 if (since < view.MinFrameInterval - TimeSpan.FromSeconds(0.5 / Fps))
                     continue;
             }
+
+            // Nothing moved and nothing new arrived: the picture would be the one already shown, so it is not
+            // drawn and read back again (that, sixty times a second for each view, was the idle CPU load).
+            // A few identical draws first, as the read-back runs a frame behind; one a second after that,
+            // for what changes slowly (the sun). Not for the stream's view, whose reader expects every frame,
+            // nor while Cesium streams tiles or the weather is moving.
+            var still = view.MinFrameInterval == TimeSpan.Zero && cesium == null &&
+                        (environment.CloudQuality == CloudQuality.Off || environment.CloudCover <= 0) &&
+                        environment.Precipitation == PrecipitationKind.None;
+            var key = DrawKey(view, p, w, h, now, buildings, detail?.Item1);
+            if (still && key == view.LastDrawKey && view.Target is { } t && t.Width == w && t.Height == h)
+            {
+                if (++view.SameDraws > IdleDraws && Stopwatch.GetElapsedTime(view.LastDrawTicks) < IdleRefresh)
+                    continue;
+            }
+            else
+            {
+                view.SameDraws = 0;
+            }
+
+            view.LastDrawKey = key;
 
             if (view.Target == null || view.Target.Width != w || view.Target.Height != h)
             {
@@ -579,6 +608,55 @@ public sealed partial class SyntheticScene
         return true;
     }
 
+    private const int IdleDraws = 3;
+    private static readonly TimeSpan IdleRefresh = TimeSpan.FromSeconds(1);
+
+    /// <summary>Everything a view's picture is made from, as one number: equal keys, equal pictures.</summary>
+    private int DrawKey(SyntheticView view, VehiclePose p, int w, int h, double now, in SceneRenderer.BuildingDraw buildings,
+        SceneRenderer.GpuDetail? detail)
+    {
+        static long Q(double v, double step) => double.IsFinite(v) ? (long)Math.Round(v / step) : long.MinValue;
+        static int Ref(object? o) => o == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o);
+        var k = new HashCode();
+        k.Add(w);
+        k.Add(h);
+        k.Add(Q(p.Lat, 1e-7));
+        k.Add(Q(p.Lng, 1e-7));
+        k.Add(Q(p.AltMsl, 0.02));
+        k.Add(Q(p.Roll, 0.02));
+        k.Add(Q(p.Pitch, 0.02));
+        k.Add(Q(p.Yaw, 0.02));
+        k.Add(p.Shape);
+        k.Add(p.HasPosition);
+        k.Add(Q(p.GroundGuessMsl, 0.1));
+        k.Add(Ref(_far));
+        k.Add(Ref(_mid));
+        k.Add(Ref(_near));
+        k.Add(Ref(detail));
+        k.Add(Buildings?.Version ?? 0);
+        k.Add(Buildings?.Enabled ?? false);
+        k.Add(_gpuBuildings.Count);
+        k.Add(buildings.Tiles?.Count ?? 0);
+        k.Add(DrawDistance);
+        k.Add(Ref(Imagery()));
+        k.Add(view.Kind);
+        if (view.Kind == SyntheticViewKind.FirstPerson)
+        {
+            k.Add(Q(view.TiltAt?.Invoke(now) ?? view.CameraTilt, 0.02));
+            k.Add(view.HorizontalFov ?? 0);
+            k.Add(view.CentreDownFraction);
+        }
+        else
+        {
+            k.Add(Q(view.OrbitHeading, 0.01));
+            k.Add(Q(view.ShownHeading, 0.02));
+            k.Add(Q(view.OrbitElevation, 0.01));
+            k.Add(Q(view.Distance, 0.01));
+        }
+
+        return k.ToHashCode();
+    }
+
     /// <summary>
     /// Hands the vehicle's place and the drawn ground to the building layer, uploads its new meshes
     /// (a couple per frame, so arriving tiles never stall a frame) and frees the ones it dropped.
@@ -593,7 +671,7 @@ public sealed partial class SyntheticScene
         var near = _near?.Patch;
         if (near != null && !ReferenceEquals(_buildingGround?.Key, near))
         {
-            var far = _far?.Patch;
+            var far = (_mid ?? _far)?.Patch;
             var terrain = Terrain;
             _buildingGround = new BuildingGround
             {
@@ -612,7 +690,7 @@ public sealed partial class SyntheticScene
         }
 
         // within the detailed terrain only: further out the coarse heights would float or bury them
-        var limit = near?.Spec.Half ?? HighresDistance;
+        var limit = (_mid?.Patch ?? near)?.Spec.Half ?? HighresDistance;
         layer.Update(p.Lat, p.Lng, _buildingGround, limit);
 
         var version = layer.Version;
@@ -670,7 +748,7 @@ public sealed partial class SyntheticScene
     /// <summary>Ground height from the finest patch that covers the point, else from loaded tiles.</summary>
     private float? GroundAt(double lat, double lng)
     {
-        foreach (var g in new[] { _near, _far })
+        foreach (var g in new[] { _near, _mid, _far })
         {
             if (g == null || !g.Patch.HasHeights)
                 continue;
@@ -691,6 +769,9 @@ public sealed partial class SyntheticScene
             _nearRetryAt = now + ImageryRetry;
         _far = Swap(renderer, _far, ref _farBuild);
         _near = Swap(renderer, _near, ref _nearBuild);
+        if (_midBuild is { IsCompleted: true })
+            _midRetryAt = now + ImageryRetry;
+        _mid = Swap(renderer, _mid, ref _midBuild);
 
         var fallback = p.HasPosition ? p.GroundGuessMsl : p.AltMsl;
         var drawDistance = DrawDistance;
@@ -698,23 +779,31 @@ public sealed partial class SyntheticScene
         var provider = Imagery();
         if (_farBuild == null && (NeedsRebuild(_far, p, drawDistance * 0.375, now >= _farRetryAt) || _far?.Patch.Spec.Half != drawDistance ||
                                   !ReferenceEquals(_far?.Patch.Provider, provider)))
-            _farBuild = Build(provider, p, PatchSpec.FarFor(drawDistance), fallback, near: false);
+            _farBuild = Build(provider, p, PatchSpec.FarFor(drawDistance), fallback, _far);
+        // the near patch never grows past what keeps its imagery zoom: a larger hi-res radius is a ring
+        // around it with its own texture, so asking for more further out does not blur the ground close by
         var highres = HighresDistance;
-        if (_nearBuild == null && (NeedsRebuild(_near, p, NearRebuild, now >= _nearRetryAt) || _near?.Patch.Spec.Half != highres ||
+        var nearHalf = Math.Min(highres, PatchSpec.MaxNearHalf);
+        if (_nearBuild == null && (NeedsRebuild(_near, p, NearRebuild, now >= _nearRetryAt) || _near?.Patch.Spec.Half != nearHalf ||
                                    !ReferenceEquals(_near?.Patch.Provider, provider)))
-        {
-            if (highres != _nearCapNoted && PatchSpec.NearTilesWanted(highres) > PatchSpec.MaxNearImageryTiles)
-            {
-                _nearCapNoted = highres;
-                Log.Info($"3D near patch ±{highres:0} m: imagery held to {PatchSpec.MaxNearImageryTiles} tiles a side " +
-                         $"(wants {PatchSpec.NearTilesWanted(highres)}), its zoom drops to fit");
-            }
+            _nearBuild = Build(provider, p, PatchSpec.NearFor(nearHalf), fallback, _near);
 
-            _nearBuild = Build(provider, p, PatchSpec.NearFor(highres), fallback, near: true);
+        if (highres <= PatchSpec.MaxNearHalf)
+        {
+            if (_midBuild == null && _mid != null)
+            {
+                renderer.Free(_mid);
+                _mid = null;
+            }
+        }
+        else if (_midBuild == null && (NeedsRebuild(_mid, p, highres * MidRebuild, now >= _midRetryAt) || _mid?.Patch.Spec.Half != highres ||
+                                       !ReferenceEquals(_mid?.Patch.Provider, provider)))
+        {
+            _midBuild = Build(provider, p, PatchSpec.MidFor(highres), fallback, _mid);
         }
     }
 
-    private double _nearCapNoted = double.NaN;
+    private const double MidRebuild = 0.25; // of the ring's half-size from its centre
 
     private static bool NeedsRebuild(SceneRenderer.GpuPatch? g, VehiclePose p, double distance, bool retryImagery)
     {
@@ -724,13 +813,13 @@ public sealed partial class SyntheticScene
         return Math.Sqrt(e * e + n * n) > distance || (retryImagery && !g.Patch.ImageryComplete);
     }
 
-    private Task<TerrainPatch> Build(GMapProvider? provider, VehiclePose p, PatchSpec spec, double fallback, bool near)
+    private Task<TerrainPatch> Build(GMapProvider? provider, VehiclePose p, PatchSpec spec, double fallback, SceneRenderer.GpuPatch? current)
     {
         var cancel = _builds.Token;
         // keep what is shown while new tiles come (the near patch's own, whatever its hi-res radius), but
         // never another provider's picture
         TerrainPatch? Same(SceneRenderer.GpuPatch? g) => g != null && ReferenceEquals(g.Patch.Provider, provider) ? g.Patch : null;
-        var imagery = near ? (Same(_near) ?? Same(_far))?.Drape : Same(_far)?.Drape;
+        var imagery = (Same(current) ?? Same(_far))?.Drape;
         return Task.Run(() => TerrainPatch.BuildAsync(Terrain, provider, p.Lat, p.Lng, spec, fallback, cancel, imagery), cancel);
     }
 

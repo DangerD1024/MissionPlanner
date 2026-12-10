@@ -30,6 +30,25 @@ public sealed record PatchSpec(double Half, int GridSize, int DemZoom, int Image
     /// <summary>Hi-res preload radius: grows the sharp-imagery patch and budgets more tiles, up to
     /// <see cref="MaxNearImageryTiles"/> a side, so the imagery zoom is kept as far out as that allows;
     /// beyond it the zoom drops.</summary>
+    /// <summary>The near patch reaches this far with its imagery zoom whole; a larger hi-res radius is the middle ring's.</summary>
+    public static readonly double MaxNearHalf = Near.Half * MaxNearImageryTiles / Near.MaxImageryTiles;
+
+    /// <summary>Tiles a side of the middle ring's drape at most (6144 px, 144 MiB): it is rebuilt far less often than the near one.</summary>
+    public const int MaxMidImageryTiles = 24;
+
+    /// <summary>
+    /// The ring between the near patch and the landscape, out to a hi-res radius beyond <see cref="MaxNearHalf"/>:
+    /// the sharpest imagery its texture holds over that width. The near patch stays as sharp as it was
+    /// under it, so a larger radius never blurs the ground by the vehicle.
+    /// </summary>
+    public static PatchSpec MidFor(double half) => Near with
+    {
+        Half = half,
+        GridSize = Far.GridSize,
+        DemZoom = Near.DemZoom - Math.Clamp((int)Math.Ceiling(Math.Log2(half / (2 * MaxNearHalf))), 0, Near.DemZoom - Far.DemZoom),
+        MaxImageryTiles = MaxMidImageryTiles,
+    };
+
     public static PatchSpec NearFor(double half) => Near with
     {
         Half = half,
