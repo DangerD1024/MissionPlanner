@@ -44,6 +44,15 @@ public sealed class SyntheticView : IFrameSource, IDisposable
 
     public int Height { get; set; }
 
+    /// <summary>
+    /// Minimum time between Draw/Read for this view. Zero = every scene tick (up to 60 fps).
+    /// The HUD stream sets this to 1/Fps so a 30 fps export does not force a full 1080p
+    /// render+readback sixty times a second while the on-screen chase view stays at 60.
+    /// </summary>
+    public TimeSpan MinFrameInterval { get; set; }
+
+    internal long LastDrawTicks;
+
     /// <summary>First person: how far below the middle the horizon sits (the HUD draws it 8·scale px low).</summary>
     public float CentreDownFraction { get; set; }
 
@@ -166,6 +175,8 @@ public sealed partial class SyntheticScene
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private Thread? _thread;
     private volatile bool _stop;
+    /// <summary>Consecutive Run() crashes; reset once a run has drawn a frame. Caps restart backoff.</summary>
+    private int _crashBackoff;
 
     public SyntheticScene(TerrainSource terrain, BuildingLayer? buildings = null)
     {
@@ -327,6 +338,7 @@ public sealed partial class SyntheticScene
     {
         GlContext? gl = null;
         SceneRenderer? renderer = null;
+        var crashed = false;
         // Windows sleeps in 15.6 ms steps unless asked for 1 ms: 60 fps needs the finer timer
         var fineTimer = OperatingSystem.IsWindows() && TimeBeginPeriod(1) == 0;
         try
@@ -347,13 +359,11 @@ public sealed partial class SyntheticScene
                 {
                     views = _views.ToArray();
                     if (views.Length == 0)
-                    {
-                        _thread = null;
                         break;
-                    }
                 }
 
-                RenderFrame(gl, renderer, views);
+                if (RenderFrame(gl, renderer, views))
+                    _crashBackoff = 0;
                 var wait = period - (_clock.Elapsed - started);
                 if (wait > TimeSpan.Zero)
                     Thread.Sleep(wait);
@@ -361,11 +371,10 @@ public sealed partial class SyntheticScene
         }
         catch (Exception ex)
         {
+            crashed = true;
             Error = ex is InvalidOperationException ? ex.Message : "3D view failed: " + ex.Message;
             Log.Error("3D view", ex);
             StateChanged?.Invoke(this, EventArgs.Empty);
-            lock (_gate)
-                _thread = null;
         }
         finally
         {
@@ -405,6 +414,41 @@ public sealed partial class SyntheticScene
             gl?.Dispose();
             if (fineTimer)
                 TimeEndPeriod(1);
+
+            // _thread names this run until here, so Acquire cannot start a second one while the shared
+            // state above is torn down. Views still open (after a crash, or acquired meanwhile) get a
+            // new run; after a crash with a growing pause, so a GL failure cannot spin the CPU.
+            var delayMs = 0;
+            if (crashed)
+            {
+                lock (_gate)
+                {
+                    if (!_stop && _views.Count > 0)
+                    {
+                        _crashBackoff = Math.Min(_crashBackoff + 1, 4);
+                        delayMs = 500 << (_crashBackoff - 1);
+                    }
+                }
+            }
+
+            if (delayMs > 0)
+            {
+                Log.Warn($"3D view: restarting in {delayMs} ms (backoff {_crashBackoff})");
+                Thread.Sleep(delayMs);
+            }
+
+            lock (_gate)
+            {
+                if (!_stop && _views.Count > 0)
+                {
+                    _thread = new Thread(Run) { IsBackground = true, Name = "3d-view" };
+                    _thread.Start();
+                }
+                else
+                {
+                    _thread = null;
+                }
+            }
         }
     }
 
@@ -414,12 +458,13 @@ public sealed partial class SyntheticScene
     [System.Runtime.InteropServices.DllImport("winmm.dll", EntryPoint = "timeEndPeriod")]
     private static extern uint TimeEndPeriod(uint ms);
 
-    private void RenderFrame(GlContext gl, SceneRenderer renderer, SyntheticView[] views)
+    /// <summary>Draws the views; false when there was no pose to draw from yet.</summary>
+    private bool RenderFrame(GlContext gl, SceneRenderer renderer, SyntheticView[] views)
     {
         var now = _clock.Elapsed.TotalSeconds;
         var pose = _tracker.At(now);
         if (pose is not { } p)
-            return;
+            return false;
         CountFrame(now);
 
         UpdateTerrain(renderer, p);
@@ -464,6 +509,14 @@ public sealed partial class SyntheticScene
             var h = Math.Min(view.Height, MaxHeight);
             if (w < 16 || h < 16)
                 continue;
+            // Stream export often wants 30 fps while the scene ticks at 60 — skip Draw/Read.
+            if (view.MinFrameInterval > TimeSpan.Zero && view.LastDrawTicks != 0)
+            {
+                var since = Stopwatch.GetElapsedTime(view.LastDrawTicks);
+                if (since < view.MinFrameInterval)
+                    continue;
+            }
+
             if (view.Target == null || view.Target.Width != w || view.Target.Height != h)
             {
                 view.Target?.Dispose();
@@ -514,11 +567,14 @@ public sealed partial class SyntheticScene
             // the credits the data on screen requires: Cesium / Google, or the map imagery draped on the
             // terrain plus the OpenStreetMap buildings when any are drawn
             var credit = cesium?.Attribution ?? SyntheticView.JoinCredits(SyntheticView.ImageryCredit(Imagery()), drawn > 0 ? Buildings?.Source.Attribution : null);
+            view.LastDrawTicks = Stopwatch.GetTimestamp();
             if (view.Target.Read())
                 view.Publish(view.Target.Pixels, w, h, (p.Roll, p.Pitch, p.Yaw), tilt, credit);
             else
                 view.Publish(null, w, h, (p.Roll, p.Pitch, p.Yaw), tilt, credit);
         }
+
+        return true;
     }
 
     /// <summary>
@@ -644,8 +700,19 @@ public sealed partial class SyntheticScene
         var highres = HighresDistance;
         if (_nearBuild == null && (NeedsRebuild(_near, p, NearRebuild, now >= _nearRetryAt) || _near?.Patch.Spec.Half != highres ||
                                    !ReferenceEquals(_near?.Patch.Provider, provider)))
+        {
+            if (highres != _nearCapNoted && PatchSpec.NearTilesWanted(highres) > PatchSpec.MaxNearImageryTiles)
+            {
+                _nearCapNoted = highres;
+                Log.Info($"3D near patch ±{highres:0} m: imagery held to {PatchSpec.MaxNearImageryTiles} tiles a side " +
+                         $"(wants {PatchSpec.NearTilesWanted(highres)}), its zoom drops to fit");
+            }
+
             _nearBuild = Build(provider, p, PatchSpec.NearFor(highres), fallback, near: true);
+        }
     }
+
+    private double _nearCapNoted = double.NaN;
 
     private static bool NeedsRebuild(SceneRenderer.GpuPatch? g, VehiclePose p, double distance, bool retryImagery)
     {

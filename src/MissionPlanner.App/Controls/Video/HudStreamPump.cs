@@ -1,10 +1,12 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using log4net;
 using MissionPlanner.App.Core.Synthetic;
 using MissionPlanner.App.Core.Video;
 using MissionPlanner.App.Core.ViewModels.FlightData;
@@ -21,6 +23,9 @@ namespace MissionPlanner.App.Controls.Video;
 public sealed class HudStreamPump
 {
     private const string BackgroundUser = "stream";
+    /// <summary>No new source frame for this long → stop Push so SHM <c>seq</c> stalls (VOT can detect).</summary>
+    private static readonly TimeSpan SourceStall = TimeSpan.FromMilliseconds(500);
+    private static readonly ILog Log = LogManager.GetLogger(typeof(HudStreamPump));
     private static HudStreamPump? _instance;
 
     private readonly FlightDataViewModel _flight;
@@ -28,12 +33,16 @@ public sealed class HudStreamPump
     private readonly HudVideoViewModel _video;
     private readonly Hud _hud;
     private readonly FrameReader _reader;
+    private readonly FrameReader _directReader;
     private DispatcherTimer? _timer;
     private RenderTargetBitmap? _target;
     private WriteableBitmap? _frame;
     private SyntheticView? _view;
     private byte[] _pixels = [];
     private long _sequence;
+    private long _lastFreshTicks;
+    private long _lastStallLogTicks;
+    private bool _directCopied;
 
     private HudStreamPump(FlightDataViewModel flight)
     {
@@ -42,6 +51,7 @@ public sealed class HudStreamPump
         _video = HudVideoViewModel.For(flight.Services);
         _hud = new Hud { Model = flight.Hud };
         _reader = CopyFrame;
+        _directReader = CopyDirect;
         _streaming.PropertyChanged += OnStreamingChanged;
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -65,6 +75,8 @@ public sealed class HudStreamPump
         {
             _flight.UseInBackground(BackgroundUser, true);
             _timer?.Stop();
+            _lastFreshTicks = 0;
+            _sequence = 0;
             _timer = new DispatcherTimer(TimeSpan.FromSeconds(1.0 / s.Fps), DispatcherPriority.Render, (_, _) => Pump());
             _timer.Start();
         }
@@ -75,9 +87,16 @@ public sealed class HudStreamPump
             _flight.UseInBackground(BackgroundUser, false);
             _target?.Dispose();
             _target = null;
-            _view?.Dispose();
-            _view = null;
+            ReleaseView();
         }
+    }
+
+    private void ReleaseView()
+    {
+        _view?.Dispose();
+        _view = null;
+        _sequence = 0;
+        _lastFreshTicks = 0;
     }
 
     private void Pump()
@@ -86,12 +105,8 @@ public sealed class HudStreamPump
             return;
         var w = s.Width;
         var h = s.Height;
-        if (_target == null || _target.PixelSize.Width != w || _target.PixelSize.Height != h)
-        {
-            _target?.Dispose();
-            _target = new RenderTargetBitmap(new PixelSize(w, h), new Vector(96, 96));
+        if (_pixels.Length != w * h * 4)
             _pixels = new byte[w * h * 4];
-        }
 
         // the newest video frame, or the 3D view rendered at the stream's own size
         IFrameSource? source = null;
@@ -100,11 +115,14 @@ public sealed class HudStreamPump
             if (_view == null)
             {
                 _view = _flight.Scene.Acquire(SyntheticViewKind.FirstPerson);
+                _view.MinFrameInterval = TimeSpan.FromSeconds(1.0 / Math.Max(1, s.Fps));
                 _sequence = 0;
+                _lastFreshTicks = 0;
             }
 
             _view.Width = w;
             _view.Height = h;
+            _view.MinFrameInterval = TimeSpan.FromSeconds(1.0 / Math.Max(1, s.Fps));
             _view.CentreDownFraction = HudGeometry.HorizonDownFraction(w, h);
             _hud.Camera = HudGeometry.Camera(_video, _view, w, h);
             source = _view;
@@ -113,11 +131,7 @@ public sealed class HudStreamPump
         else
         {
             if (_view != null)
-            {
-                _view.Dispose();
-                _view = null;
-                _sequence = 0;
-            }
+                ReleaseView();
 
             _hud.Camera = null;
             if (_video.ShowsFrame)
@@ -125,9 +139,15 @@ public sealed class HudStreamPump
             _hud.VideoAspect = _video.Aspect;
         }
 
+        var fresh = false;
+        _directCopied = false;
+        // SHM without OSD from the 3D view: its BGRA already has the stream's size, no Avalonia render needed
+        var direct = s.UsesShm && !s.ShowOsd && source is SyntheticView;
         if (source != null)
         {
-            source.Frames.TryRead(ref _sequence, _reader);
+            fresh = source.Frames.TryRead(ref _sequence, direct ? _directReader : _reader);
+            if (fresh)
+                _lastFreshTicks = Stopwatch.GetTimestamp();
             _hud.VideoFrame = _frame;
             _hud.AttitudeOverride = (source as SyntheticView)?.FrameAttitude;
         }
@@ -135,6 +155,40 @@ public sealed class HudStreamPump
         {
             _hud.VideoFrame = null;
             _hud.AttitudeOverride = null;
+        }
+
+        // An SHM reader (VOT_C) takes every new seq as a new picture and watches seq to find a dead writer:
+        // publish only what the source delivered, nothing once it has stalled. Encoders (RTSP, UDP,
+        // recording) keep showing the last picture with the OSD going on over it.
+        if (s.UsesShm && source != null)
+        {
+            if (_lastFreshTicks == 0)
+                return;
+            if (Stopwatch.GetElapsedTime(_lastFreshTicks) > SourceStall)
+            {
+                if (_lastStallLogTicks == 0
+                    || Stopwatch.GetElapsedTime(_lastStallLogTicks) > TimeSpan.FromSeconds(2))
+                {
+                    _lastStallLogTicks = Stopwatch.GetTimestamp();
+                    Log.Warn("stream source stalled (>500 ms without a new frame); not pushing (SHM seq will stop)");
+                }
+
+                return;
+            }
+
+            if (!fresh && !s.ShowOsd)
+                return;
+            if (_directCopied)
+            {
+                _streaming.Push(_pixels);
+                return;
+            }
+        }
+
+        if (_target == null || _target.PixelSize.Width != w || _target.PixelSize.Height != h)
+        {
+            _target?.Dispose();
+            _target = new RenderTargetBitmap(new PixelSize(w, h), new Vector(96, 96));
         }
 
         _hud.ShowOverlay = s.ShowOsd;
@@ -175,5 +229,31 @@ public sealed class HudStreamPump
         var row = Math.Min(stride, fb.RowBytes);
         for (var y = 0; y < height; y++)
             Marshal.Copy(pixels, y * stride, fb.Address + y * fb.RowBytes, row);
+    }
+
+    /// <summary>
+    /// The 3D view's BGRA straight into <see cref="_pixels"/> for the SHM direct path; a frame of another
+    /// size goes to <see cref="_frame"/> instead, for the HUD to scale to the stream.
+    /// </summary>
+    private void CopyDirect(byte[] pixels, int width, int height, int stride)
+    {
+        if (_streaming.Active is not { } s || width != s.Width || height != s.Height || stride < width * 4)
+        {
+            CopyFrame(pixels, width, height, stride);
+            return;
+        }
+
+        var dstStride = width * 4;
+        if (stride == dstStride)
+        {
+            Buffer.BlockCopy(pixels, 0, _pixels, 0, dstStride * height);
+        }
+        else
+        {
+            for (var y = 0; y < height; y++)
+                Buffer.BlockCopy(pixels, y * stride, _pixels, y * dstStride, dstStride);
+        }
+
+        _directCopied = true;
     }
 }
