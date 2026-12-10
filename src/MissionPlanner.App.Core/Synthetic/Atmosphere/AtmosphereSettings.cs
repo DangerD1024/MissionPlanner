@@ -48,9 +48,28 @@ public sealed record AtmosphereSettings
     ];
 
     /// <summary>Follow the real time (vehicle GPS, log or computer clock); off uses <see cref="ManualTimeUtc"/>.</summary>
-    public bool RealTime { get; init; } = true;
+    public bool RealTime { get; init; }
 
-    public DateTime ManualTimeUtc { get; init; } = new(2026, 6, 21, 12, 0, 0, DateTimeKind.Utc);
+    /// <summary>The time chosen; giving one says it was chosen (<see cref="ManualTimeSet"/>).</summary>
+    public DateTime ManualTimeUtc
+    {
+        get;
+        init
+        {
+            field = value;
+            ManualTimeSet = true;
+        }
+    } = new(2026, 6, 21, 12, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>
+    /// Whether a time was chosen. Until one is (the default), the 3D view is simply in daylight: midday
+    /// in summer wherever the vehicle is (<see cref="DaylightUtc"/>), not a clock time that is night somewhere.
+    /// </summary>
+    public bool ManualTimeSet { get; init; }
+
+    /// <summary>Midday by the sun at a longitude, on the hemisphere's longest day: daylight at any place.</summary>
+    public static DateTime DaylightUtc(double lat, double lng) =>
+        new DateTime(2026, lat >= 0 ? 6 : 12, 21, 12, 0, 0, DateTimeKind.Utc).AddHours(-(double.IsFinite(lng) ? lng : 0) / 15);
 
     /// <summary>Darken the ground at night (with a minimum light so it stays readable).</summary>
     public bool NightLighting { get; init; } = true;
@@ -91,10 +110,12 @@ public sealed record AtmosphereSettings
         return new AtmosphereSettings
         {
             RealTime = Bool(get(RealTimeKey), d.RealTime),
+
             ManualTimeUtc = DateTime.TryParse(get(ManualTimeKey), CultureInfo.InvariantCulture,
                 DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var t)
                 ? DateTime.SpecifyKind(t, DateTimeKind.Utc)
                 : d.ManualTimeUtc,
+            ManualTimeSet = DateTime.TryParse(get(ManualTimeKey), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out _),
             NightLighting = Bool(get(NightLightingKey), d.NightLighting),
             Stars = Bool(get(StarsKey), d.Stars),
             CloudQuality = Enum.TryParse<CloudQuality>(get(CloudQualityKey), out var q) ? q : d.CloudQuality,
@@ -113,7 +134,7 @@ public sealed record AtmosphereSettings
     public void Save(Action<string, string?> set)
     {
         set(RealTimeKey, RealTime.ToString());
-        set(ManualTimeKey, ManualTimeUtc.ToString("o", CultureInfo.InvariantCulture));
+        set(ManualTimeKey, ManualTimeSet ? ManualTimeUtc.ToString("o", CultureInfo.InvariantCulture) : "");
         set(NightLightingKey, NightLighting.ToString());
         set(StarsKey, Stars.ToString());
         set(CloudQualityKey, CloudQuality.ToString());

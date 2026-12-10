@@ -77,6 +77,8 @@ public sealed class SceneAtmosphere
             Weather.Poll(lat, lng);
         var weather = CurrentWeather(s);
         var (utc, source) = Clock.Resolve(s);
+        if (!s.RealTime && !s.ManualTimeSet)
+            utc = AtmosphereSettings.DaylightUtc(lat, lng);
         var cloudBase = weather.CloudBaseMsl ?? groundMsl + weather.CloudBaseAgl;
         var env = EnvironmentModel.Build(utc, source, lat, lng, weather, cloudBase, s);
 

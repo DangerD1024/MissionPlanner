@@ -149,6 +149,7 @@ public sealed partial class AtmosphereSettingsViewModel : ObservableObject
         {
             RealTime = RealTime,
             ManualTimeUtc = DateTime.SpecifyKind(local - _offset, DateTimeKind.Utc),
+            ManualTimeSet = _timeSet,
             NightLighting = NightLighting,
             Stars = Stars,
             CloudQuality = Clouds.Value,
@@ -170,7 +171,9 @@ public sealed partial class AtmosphereSettingsViewModel : ObservableObject
         try
         {
             RealTime = s.RealTime;
-            var local = s.ManualTimeUtc + _offset;
+            _timeSet = s.ManualTimeSet;
+            // no time chosen yet: the view is in daylight, shown here as midday today
+            var local = s.ManualTimeSet ? s.ManualTimeUtc + _offset : (DateTime.UtcNow + _offset).Date.AddHours(12);
             ManualDate = new DateTimeOffset(local.Date, TimeSpan.Zero);
             TimeOfDay = Math.Round(local.TimeOfDay.TotalMinutes);
             NightLighting = s.NightLighting;
@@ -197,10 +200,14 @@ public sealed partial class AtmosphereSettingsViewModel : ObservableObject
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
+        if (!_loading && e.PropertyName is nameof(TimeOfDay) or nameof(ManualDate))
+            _timeSet = true;
         if (!_loading && e.PropertyName is not (nameof(NowText) or nameof(ManualTime) or nameof(IsManualWeather) or nameof(IsLiveWeather))
             && !e.PropertyName!.EndsWith("Text", StringComparison.Ordinal))
             Apply();
     }
+
+    private bool _timeSet;
 
     private void Apply() => Save(Current());
 

@@ -117,7 +117,7 @@ public class AtmosphereTests
     {
         var t = new FakeTime();
         var clock = new SceneClock(() => t.Now);
-        var real = new AtmosphereSettings();
+        var real = new AtmosphereSettings { RealTime = true };
 
         Assert.AreEqual((t.Now, SceneTimeSource.Computer), clock.Resolve(real));
 
@@ -151,6 +151,23 @@ public class AtmosphereTests
         // set by hand wins over everything
         var manual = real with { RealTime = false, ManualTimeUtc = Utc(2026, 1, 1, 12, 0) };
         Assert.AreEqual((Utc(2026, 1, 1, 12, 0), SceneTimeSource.Manual), clock.Resolve(manual));
+    }
+
+    [TestMethod]
+    public void UntilATimeIsChosenTheViewIsInDaylightWhereverItIs()
+    {
+        // the default: not the real time (a night sky in the evening), just day
+        var d = new AtmosphereSettings();
+        Assert.IsFalse(d.RealTime);
+        Assert.IsFalse(d.ManualTimeSet);
+        Assert.IsTrue((d with { ManualTimeUtc = Utc(2026, 1, 1, 3, 0) }).ManualTimeSet, "a time given is a time chosen");
+        foreach (var (lat, lng) in new[] { (-35.9, 150.1), (50.4, 30.5), (64.1, -21.9), (-54.8, -68.3), (0.0, 179.0), (78.2, 15.6) })
+        {
+            var a = new SceneAtmosphere { Settings = d };
+            var env = a.Evaluate(lat, lng, 0, 0);
+            Assert.IsGreaterThan(20, env.Sun.Elevation, $"the sun is well up at {lat}, {lng}");
+            Assert.AreEqual(0f, env.Stars);
+        }
     }
 
     [TestMethod]
