@@ -513,7 +513,9 @@ public sealed partial class SyntheticScene
             if (view.MinFrameInterval > TimeSpan.Zero && view.LastDrawTicks != 0)
             {
                 var since = Stopwatch.GetElapsedTime(view.LastDrawTicks);
-                if (since < view.MinFrameInterval)
+                // half a tick of slack: the stamp is taken after the draw, so the tick that is due comes a
+                // little short of the interval, and waiting for the next one made 30 fps into 20
+                if (since < view.MinFrameInterval - TimeSpan.FromSeconds(0.5 / Fps))
                     continue;
             }
 
