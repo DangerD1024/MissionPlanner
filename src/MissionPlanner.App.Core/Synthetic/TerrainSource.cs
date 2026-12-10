@@ -255,9 +255,7 @@ public static class Drape
             }
         }
 
-        var loaded = 0;
-        var jobs = new List<Task>();
-        var gate = new object();
+        var jobs = new List<Task<(int I, int J, byte[]? Rgba, ulong Key)>>();
         for (var j = 0; j < ny; j++)
         {
             for (var i = 0; i < nx; i++)
@@ -265,42 +263,90 @@ public static class Drape
                 var (ci, cj) = (i, j);
                 jobs.Add(Task.Run(async () =>
                 {
-                    byte[]? tile;
                     try
                     {
-                        tile = await TileRgbaAsync(provider, tx0 + ci, ty0 + cj, zoom, fetch, cancel).ConfigureAwait(false);
+                        var (tile, key) = await TileRgbaAsync(provider, tx0 + ci, ty0 + cj, zoom, fetch, cancel).ConfigureAwait(false);
+                        return (ci, cj, tile, key);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         Log.Warn($"drape tile {zoom}/{tx0 + ci}/{ty0 + cj}: {ex.Message}");
-                        return;
-                    }
-
-                    if (tile == null)
-                        return;
-                    lock (gate)
-                    {
-                        loaded++;
-                        for (var y = 0; y < Tiles.Size; y++)
-                            Buffer.BlockCopy(tile, y * Tiles.Size * 4, rgba, ((cj * Tiles.Size + y) * w + ci * Tiles.Size) * 4, Tiles.Size * 4);
+                        return (ci, cj, (byte[]?)null, 0UL);
                     }
                 }, cancel));
             }
         }
 
-        await Task.WhenAll(jobs).ConfigureAwait(false);
+        var tiles = await Task.WhenAll(jobs).ConfigureAwait(false);
+
+        // "Map data not yet available": where it has nothing this deep, ArcGIS sends the same picture for
+        // every tile instead of an error. Such tiles are missing ones, so the coarser imagery stays and the
+        // detail drape tries a level up; two different places never give the same file otherwise.
+        var placeholders = 0;
+        if (SendsPlaceholders(provider))
+        {
+            // (open sea can repeat too, but that is one flat colour, and a placeholder has writing on it)
+            foreach (var same in tiles.Where(t => t.Rgba != null).GroupBy(t => t.Key).Where(g => g.Count() > 1 && !IsFlat(g.First().Rgba!)))
+                Placeholders.TryAdd((provider.DbId, same.Key), 0);
+        }
+
+        var loaded = 0;
+        foreach (var (ci, cj, tile, key) in tiles)
+        {
+            if (tile == null)
+                continue;
+            if (Placeholders.ContainsKey((provider.DbId, key)))
+            {
+                placeholders++;
+                continue;
+            }
+
+            loaded++;
+            for (var y = 0; y < Tiles.Size; y++)
+                Buffer.BlockCopy(tile, y * Tiles.Size * 4, rgba, ((cj * Tiles.Size + y) * w + ci * Tiles.Size) * 4, Tiles.Size * 4);
+        }
+
+        if (placeholders > 0)
+            Log.Info($"drape: {provider.Name} has no imagery at zoom {zoom} for {placeholders} of {nx * ny} tiles here");
         return loaded > 0 || reused
             ? new DrapeImage(rgba, w, h, zoom, tx0, ty0, nx, ny) { Complete = loaded == nx * ny, LoadedTiles = loaded }
             : null;
     }
 
+    /// <summary>The "no data here" pictures met so far, by provider and content, so a single one is known too.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Provider, ulong Key), byte> Placeholders = new();
+
+    /// <summary>Providers that answer a tile they do not have with a picture saying so (ArcGIS).</summary>
+    internal static bool SendsPlaceholders(GMapProvider provider) =>
+        provider.Name.StartsWith("ArcGIS", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsFlat(byte[] rgba)
+    {
+        for (var i = 4; i < rgba.Length; i += 4)
+        {
+            if (rgba[i] != rgba[0] || rgba[i + 1] != rgba[1] || rgba[i + 2] != rgba[2])
+                return false;
+        }
+
+        return true;
+    }
+
+    // FNV-1a over the file as it came: the same file is the same picture
+    private static ulong ContentKey(byte[] bytes)
+    {
+        var h = 14695981039346656037UL;
+        foreach (var b in bytes)
+            h = (h ^ b) * 1099511628211UL;
+        return h ^ (ulong)bytes.Length;
+    }
+
     /// <summary>
-    /// One tile as 256×256 RGBA, or null when it did not come. Without a test <paramref name="fetch"/>, the
+    /// One tile as 256×256 RGBA with a key of its content (of its bottom layer), or null when it did not come. Without a test <paramref name="fetch"/>, the
     /// provider's layers are stacked as the 2D map stacks them (a hybrid map such as Google's is a
     /// satellite layer plus a transparent labels layer: the labels alone would leave the ground bare);
     /// any missing layer makes the tile missing, so it is retried.
     /// </summary>
-    private static async Task<byte[]?> TileRgbaAsync(GMapProvider provider, long x, long y, int zoom,
+    private static async Task<(byte[]? Rgba, ulong Key)> TileRgbaAsync(GMapProvider provider, long x, long y, int zoom,
         Func<GMapProvider, long, long, int, CancellationToken, Task<byte[]?>>? fetch, CancellationToken cancel)
     {
         IReadOnlyList<byte[]> layers;
@@ -308,14 +354,14 @@ public static class Drape
         {
             var bytes = await fetch(provider, x, y, zoom, cancel).ConfigureAwait(false);
             if (bytes == null)
-                return null;
+                return (null, 0);
             layers = [bytes];
         }
         else
         {
             var stack = await MapTiles.GetTileLayersAsync(provider, x, y, zoom, cancel).ConfigureAwait(false);
             if (!stack.Complete || stack.Layers.Count == 0)
-                return null;
+                return (null, 0);
             layers = stack.Layers;
         }
 
@@ -329,11 +375,11 @@ public static class Drape
             }
             catch (Exception)
             {
-                return null;
+                return (null, 0);
             }
 
             if (img.Width != Tiles.Size || img.Height != Tiles.Size)
-                return null;
+                return (null, 0);
             if (rgba == null)
             {
                 rgba = img.Data;
@@ -343,7 +389,7 @@ public static class Drape
             Over(rgba, img.Data);
         }
 
-        return rgba;
+        return (rgba, ContentKey(layers[0]));
     }
 
     /// <summary>Draws <paramref name="top"/> over <paramref name="bottom"/> (straight alpha), in place.</summary>

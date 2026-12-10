@@ -237,7 +237,7 @@ public static class MapTiles
         string? error = null;
         foreach (var (bytes, err) in results)
         {
-            if (bytes != null)
+            if (bytes != null && !IsNoDataPicture(provider, bytes))
                 layers.Add(bytes);
             else
                 error ??= err ?? "no tile";
@@ -257,8 +257,22 @@ public static class MapTiles
     public static async Task<byte[]?> GetTileAsync(GMapProvider provider, long x, long y, int zoom, double priority, CancellationToken cancel)
     {
         Initialize();
-        return (await Fetcher.FetchAsync(new TileRequest(provider, x, y, zoom), priority, cancel).ConfigureAwait(false)).Bytes;
+        var bytes = (await Fetcher.FetchAsync(new TileRequest(provider, x, y, zoom), priority, cancel).ConfigureAwait(false)).Bytes;
+        return bytes != null && IsNoDataPicture(provider, bytes) ? null : bytes;
     }
+
+    // ArcGIS's "Map data not yet available" tile: one 2521-byte JPEG, the same for every tile it lacks
+    private const int ArcGisNoDataLength = 2521;
+    private static readonly byte[] ArcGisNoDataMd5 = Convert.FromHexString("f27d9de7f80c13501f470595e327aa6d");
+
+    /// <summary>
+    /// Whether a tile is the provider's "no imagery this deep here" picture, sent (and cached) as if it were a
+    /// tile. It counts as no tile: the 2D map keeps the level above enlarged, the 3D ground its coarser imagery.
+    /// </summary>
+    public static bool IsNoDataPicture(GMapProvider provider, byte[] bytes) =>
+        bytes.Length == ArcGisNoDataLength &&
+        provider.Name.StartsWith("ArcGIS", StringComparison.OrdinalIgnoreCase) &&
+        System.Security.Cryptography.MD5.HashData(bytes).AsSpan().SequenceEqual(ArcGisNoDataMd5);
 
     /// <summary>The tile from the disk cache, or null (also when the map is set to server only).</summary>
     private static byte[]? ReadCache(GMapProvider provider, long x, long y, int zoom)

@@ -9,10 +9,12 @@ namespace MissionPlanner.App.Core.Maps;
 /// Esri's current satellite imagery (World_Imagery, web Mercator). GMap.NET's built-in
 /// "ArcGIS_Imagery_World_2D" points at ESRI_Imagery_World_2D, a service Esri retired (it now
 /// answers 400), which is why that map stayed empty.
+/// blankTile=false: where it has no imagery this deep the server answers 404, not a "Map data not yet
+/// available" picture, so the level above is shown instead.
 /// </summary>
 public sealed class EsriWorldImageryProvider : ArcGISMapMercatorProviderBase
 {
-    private const string UrlFormat = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{0}/{1}/{2}";
+    private const string UrlFormat = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{0}/{1}/{2}?blankTile=false";
 
     public static readonly EsriWorldImageryProvider Instance;
 

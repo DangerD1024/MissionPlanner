@@ -176,6 +176,90 @@ public class DetailImageryTests
     }
 
     [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public void ArcGisNoDataPicturesAreNotImagery()
+    {
+        // ArcGIS has this place to zoom 18; deeper it answers every tile with one "Map data not yet
+        // available" picture (HTTP 200), which used to be draped over the ground
+        var notice = NoticePng();
+        var n = 0;
+        var detail = new DetailImagery
+        {
+            Fetch = (_, x, y, zoom, _) => Task.FromResult<byte[]?>(zoom >= 19 ? notice : TilePng((byte)(x % 200), (byte)(y % 200), (byte)(Interlocked.Increment(ref n) % 200))),
+        };
+        var esri = EsriWorldImageryProvider.Instance;
+        var t = 0.0;
+        var clock = Stopwatch.StartNew();
+        while (detail.Current?.Image.Zoom != 18 && clock.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            detail.Update(esri, -35.923706, 150.080511, t += 1, CancellationToken.None);
+            Thread.Sleep(20);
+        }
+
+        Assert.AreEqual(18, detail.Current?.Image.Zoom, "it steps up to the deepest zoom with real imagery");
+        Assert.IsTrue(detail.Current!.Image.Complete);
+    }
+
+    // ArcGIS World Imagery's "Map data not yet available" tile, as served for any tile it lacks
+    private static readonly byte[] ArcGisNoData = Convert.FromBase64String(
+        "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");
+
+    [TestMethod]
+    public void TheArcGisNoDataTileCountsAsNoTile()
+    {
+        var esri = EsriWorldImageryProvider.Instance;
+        Assert.IsTrue(MapTiles.IsNoDataPicture(esri, ArcGisNoData), "also when it comes from the tile cache");
+        Assert.IsFalse(MapTiles.IsNoDataPicture(esri, TilePng(40, 120, 40)));
+        Assert.IsFalse(MapTiles.IsNoDataPicture(GMapProviders.BingSatelliteMap, ArcGisNoData), "only ArcGIS sends it");
+
+        // asked this way the server answers "not found" instead of sending the picture
+        StringAssert.Contains(esri.GetType().GetField("UrlFormat", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .GetRawConstantValue() as string, "blankTile=false");
+    }
+
+    // a tile with writing on it, as the provider's notice has
+    private static byte[] NoticePng()
+    {
+        using var bmp = new SKBitmap(256, 256);
+        bmp.Erase(new SKColor(204, 204, 204));
+        using (var canvas = new SKCanvas(bmp))
+        using (var ink = new SKPaint { Color = new SKColor(120, 120, 120) })
+            canvas.DrawRect(40, 110, 176, 12, ink);
+        using var image = SKImage.FromBitmap(bmp);
+        return image.Encode(SKEncodedImageFormat.Png, 100).ToArray();
+    }
+
+    [TestMethod]
     public void HybridLayersAreStackedNotJustTheLabels()
     {
         var ground = new byte[] { 10, 200, 30, 255, 10, 200, 30, 255 };
