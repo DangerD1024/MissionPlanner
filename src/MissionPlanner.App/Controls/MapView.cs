@@ -115,6 +115,10 @@ public sealed class MapView : Control
     private static readonly SemaphoreSlim EnhanceSlots = new(Math.Max(1, Environment.ProcessorCount / 2));
     private readonly Dictionary<EnhancedKey, EnhancedEntry> _enhanced = new();
     private static int _enhanceFailureLogged;
+    // while the map is dragged, pinched or zoom-animated only one part is sharpened at a time (the rest show the
+    // screen's stretch until then), so the work and its memory traffic do not slow the frames down
+    private int _enhancing;
+    private bool _enhanceDeferred;
 
     // MP_TILE_DEBUG=1: each enlarged tile says which source tile and part it shows, and how (E sharpened, F stretch)
     private static readonly bool TileDebug = Environment.GetEnvironmentVariable("MP_TILE_DEBUG") == "1";
@@ -894,11 +898,17 @@ public sealed class MapView : Control
 
         if (entry.Encoded.Length == 0 || entry.Loading)
             return null;
+        if ((_panning || _pinching || _animating) && _enhancing > 0)
+        {
+            _enhanceDeferred = true;
+            return e?.Layers;
+        }
 
         e ??= new EnhancedEntry();
         _enhanced[key] = e;
         e.Pending = true;
         e.LastUsed = _frame;
+        _enhancing++;
         var scaling = Math.Clamp(TopLevel.GetTopLevel(this)?.RenderScaling ?? 1, 1, 2);
         var centreEntry = entry;
         _ = Task.Run(async () =>
@@ -922,20 +932,31 @@ public sealed class MapView : Control
                         near[i] = around[i] is { } a && layer < a.Length && a[layer] is { } nl && nl.Size == w ? nl.Pixels : null;
 
                     const int pad = 4;
-                    var padded = TileUpscaler.Pad(pixels, near, w, pad);
                     var side = (double)w / parts;
                     var outSize = (int)Math.Round(w * scaling);
-                    // tiles are square: the part is side x side source pixels
-                    var big = TileUpscaler.Upscale(padded, w + 2 * pad, w + 2 * pad, pad + sx * side, pad + sy * side, side, outSize, quality);
-                    var pin = System.Runtime.InteropServices.GCHandle.Alloc(big, System.Runtime.InteropServices.GCHandleType.Pinned);
+                    // lent buffers: the bitmap copies the pixels, so nothing large is left for the garbage collector
+                    var padded = System.Buffers.ArrayPool<byte>.Shared.Rent((w + 2 * pad) * (w + 2 * pad) * 4);
+                    var big = System.Buffers.ArrayPool<byte>.Shared.Rent(outSize * outSize * 4);
                     try
                     {
-                        made.Add(new Bitmap(Avalonia.Platform.PixelFormats.Bgra8888, Avalonia.Platform.AlphaFormat.Premul,
-                            pin.AddrOfPinnedObject(), new PixelSize(outSize, outSize), new Vector(96, 96), outSize * 4));
+                        TileUpscaler.Pad(pixels, near, w, pad, padded);
+                        // tiles are square: the part is side x side source pixels
+                        TileUpscaler.Upscale(padded, w + 2 * pad, w + 2 * pad, pad + sx * side, pad + sy * side, side, outSize, quality, big);
+                        var pin = System.Runtime.InteropServices.GCHandle.Alloc(big, System.Runtime.InteropServices.GCHandleType.Pinned);
+                        try
+                        {
+                            made.Add(new Bitmap(Avalonia.Platform.PixelFormats.Bgra8888, Avalonia.Platform.AlphaFormat.Premul,
+                                pin.AddrOfPinnedObject(), new PixelSize(outSize, outSize), new Vector(96, 96), outSize * 4));
+                        }
+                        finally
+                        {
+                            pin.Free();
+                        }
                     }
                     finally
                     {
-                        pin.Free();
+                        System.Buffers.ArrayPool<byte>.Shared.Return(padded);
+                        System.Buffers.ArrayPool<byte>.Shared.Return(big);
                     }
                 }
             }
@@ -955,6 +976,14 @@ public sealed class MapView : Control
             Dispatcher.UIThread.Post(() =>
             {
                 e.Pending = false;
+                _enhancing--;
+                if (_enhanceDeferred)
+                {
+                    // the next part waiting for its turn
+                    _enhanceDeferred = false;
+                    InvalidateVisual();
+                }
+
                 // made from these tiles, even when nothing came of it (not tried again every frame)
                 e.Sources = sources;
                 if (!_enhanced.TryGetValue(key, out var current) || !ReferenceEquals(current, e) || made.Count == 0)

@@ -1,3 +1,4 @@
+using System.Buffers;
 using SkiaSharp;
 
 namespace MissionPlanner.App.Core.Maps;
@@ -26,6 +27,10 @@ public enum UpscaleQuality
 /// </summary>
 public static class TileUpscaler
 {
+    // the working images (2-4 MB each) are lent and given back, not left to the garbage collector: a map
+    // panned at a deep zoom makes several a second, and large-object churn stalls the UI thread
+    private static readonly ArrayPool<float> Floats = ArrayPool<float>.Create(8 * 1024 * 1024, 16);
+
     /// <summary>Decodes a tile (PNG / JPEG / WebP) to premultiplied BGRA; null if it is not an image.</summary>
     public static (byte[] Pixels, int Width, int Height)? Decode(byte[] encoded)
     {
@@ -49,14 +54,29 @@ public static class TileUpscaler
 
     /// <summary>
     /// The square part of <paramref name="src"/> at (<paramref name="x"/>, <paramref name="y"/>) of side
-    /// <paramref name="side"/> source pixels, enlarged to <paramref name="outSize"/> x <paramref name="outSize"/>.
+    /// <paramref name="side"/> source pixels, enlarged to <paramref name="outSize"/> x <paramref name="outSize"/>;
+    /// written into <paramref name="into"/> when it is given (at least outSize² x 4 bytes), else a new array.
     /// </summary>
-    public static byte[] Upscale(byte[] src, int width, int height, double x, double y, double side, int outSize, UpscaleQuality quality)
+    public static byte[] Upscale(byte[] src, int width, int height, double x, double y, double side, int outSize, UpscaleQuality quality,
+        byte[]? into = null)
     {
         if (src.Length < width * height * 4 || outSize <= 0 || side <= 0)
             throw new ArgumentException("bad tile or region");
+        if (into != null && into.Length < outSize * outSize * 4)
+            throw new ArgumentException("output buffer too small", nameof(into));
         if (quality == UpscaleQuality.Fsr1)
-            return Rcas(Easu(src, width, height, x, y, side / outSize, outSize), outSize, Sharpness);
+        {
+            var easu = Easu(src, width, height, x, y, side / outSize, outSize);
+            try
+            {
+                return Rcas(easu, outSize, Sharpness, into);
+            }
+            finally
+            {
+                Floats.Return(easu);
+            }
+        }
+
         Func<double, double> kernel = quality == UpscaleQuality.High ? Lanczos3 : CatmullRom;
         var support = quality == UpscaleQuality.High ? 3 : 2;
         var scale = side / outSize;
@@ -66,7 +86,7 @@ public static class TileUpscaler
         var rowTo = Math.Min(height - 1, (int)Math.Ceiling(y + side + support));
         var rows = rowTo - rowFrom + 1;
         var columns = Weights(x, scale, outSize, width, kernel, support);
-        var mid = new float[rows * outSize * 4];
+        var mid = Floats.Rent(rows * outSize * 4);
         for (var r = 0; r < rows; r++)
         {
             var srcRow = (rowFrom + r) * width * 4;
@@ -95,7 +115,8 @@ public static class TileUpscaler
 
         // vertical pass
         var lines = Weights(y, scale, outSize, height, kernel, support);
-        var big = new float[outSize * outSize * 4];
+        var big = Floats.Rent(outSize * outSize * 4);
+        Array.Clear(big, 0, outSize * outSize * 4);
         for (var o = 0; o < outSize; o++)
         {
             var (first, w) = lines[o];
@@ -109,9 +130,17 @@ public static class TileUpscaler
             }
         }
 
-        return quality == UpscaleQuality.High
-            ? Sharpen(big, outSize, amount: 0.9f, radius: 2, threshold: 3f)
-            : Sharpen(big, outSize, amount: 0.5f, radius: 1, threshold: 0f);
+        Floats.Return(mid);
+        try
+        {
+            return quality == UpscaleQuality.High
+                ? Sharpen(big, outSize, amount: 0.9f, radius: 2, threshold: 3f, into)
+                : Sharpen(big, outSize, amount: 0.5f, radius: 1, threshold: 0f, into);
+        }
+        finally
+        {
+            Floats.Return(big);
+        }
     }
 
     /// <summary>
@@ -119,10 +148,12 @@ public static class TileUpscaler
     /// neighbour is not loaded: the tile's own edge is repeated there). Resampling then reads across tile edges as
     /// it does inside a tile, so enlarged parts on both sides of a boundary meet without a step.
     /// </summary>
-    public static byte[] Pad(byte[] centre, IReadOnlyList<byte[]?> neighbours, int size, int pad)
+    public static byte[] Pad(byte[] centre, IReadOnlyList<byte[]?> neighbours, int size, int pad, byte[]? into = null)
     {
         var full = size + 2 * pad;
-        var dst = new byte[full * full * 4];
+        if (into != null && into.Length < full * full * 4)
+            throw new ArgumentException("output buffer too small", nameof(into));
+        var dst = into ?? new byte[full * full * 4];
         for (var y = 0; y < full; y++)
         {
             for (var x = 0; x < full; x++)
@@ -168,12 +199,18 @@ public static class TileUpscaler
     /// </summary>
     private static float[] Easu(byte[] src, int width, int height, double x0, double y0, double scale, int outSize)
     {
-        var dst = new float[outSize * outSize * 4];
+        var dst = Floats.Rent(outSize * outSize * 4);
         // 12 taps around the quad: b c / e f g h / i j k l / n o
         ReadOnlySpan<int> tx = [0, 1, -1, 0, 1, 2, -1, 0, 1, 2, 0, 1];
         ReadOnlySpan<int> ty = [-1, -1, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2];
         Span<float> c = stackalloc float[12 * 4];
         Span<float> l = stackalloc float[12];
+        // per source quad (enlarged many times over, it is shared by many output pixels): its 12 taps, the
+        // edge terms of its 4 corners, and its range for deringing
+        Span<float> corner = stackalloc float[4 * 3];
+        Span<float> mn = stackalloc float[4];
+        Span<float> mx = stackalloc float[4];
+        int quadX = int.MinValue, quadY = int.MinValue;
         for (var oy = 0; oy < outSize; oy++)
         {
             var py = y0 + (oy + 0.5) * scale - 0.5;
@@ -184,25 +221,40 @@ public static class TileUpscaler
                 var px = x0 + (ox + 0.5) * scale - 0.5;
                 var fx = (int)Math.Floor(px);
                 var ppx = (float)(px - fx);
-                for (var t = 0; t < 12; t++)
+                if (fx != quadX || fy != quadY)
                 {
-                    var sx = Math.Clamp(fx + tx[t], 0, width - 1);
-                    var sy = Math.Clamp(fy + ty[t], 0, height - 1);
-                    var i = (sy * width + sx) * 4;
-                    float b = src[i] / 255f, g = src[i + 1] / 255f, r = src[i + 2] / 255f, a = src[i + 3] / 255f;
-                    c[t * 4] = b;
-                    c[t * 4 + 1] = g;
-                    c[t * 4 + 2] = r;
-                    c[t * 4 + 3] = a;
-                    l[t] = b * 0.5f + (r * 0.5f + g);
+                    quadX = fx;
+                    quadY = fy;
+                    for (var t = 0; t < 12; t++)
+                    {
+                        var sx = Math.Clamp(fx + tx[t], 0, width - 1);
+                        var sy = Math.Clamp(fy + ty[t], 0, height - 1);
+                        var i = (sy * width + sx) * 4;
+                        float b = src[i] / 255f, g = src[i + 1] / 255f, r = src[i + 2] / 255f, a = src[i + 3] / 255f;
+                        c[t * 4] = b;
+                        c[t * 4 + 1] = g;
+                        c[t * 4 + 2] = r;
+                        c[t * 4 + 3] = a;
+                        l[t] = b * 0.5f + (r * 0.5f + g);
+                    }
+
+                    // tap indices: b0 c1 e2 f3 g4 h5 i6 j7 k8 l9 n10 o11
+                    Corner(corner[..3], l[0], l[2], l[3], l[4], l[7]);
+                    Corner(corner.Slice(3, 3), l[1], l[3], l[4], l[5], l[8]);
+                    Corner(corner.Slice(6, 3), l[3], l[6], l[7], l[8], l[10]);
+                    Corner(corner.Slice(9, 3), l[4], l[7], l[8], l[9], l[11]);
+                    for (var ch = 0; ch < 4; ch++)
+                    {
+                        float f = c[3 * 4 + ch], g = c[4 * 4 + ch], j = c[7 * 4 + ch], k = c[8 * 4 + ch];
+                        mn[ch] = MathF.Min(MathF.Min(f, g), MathF.Min(j, k));
+                        mx[ch] = MathF.Max(MathF.Max(f, g), MathF.Max(j, k));
+                    }
                 }
 
-                // tap indices: b0 c1 e2 f3 g4 h5 i6 j7 k8 l9 n10 o11
-                float dirX = 0, dirY = 0, len = 0;
-                Accumulate(ref dirX, ref dirY, ref len, (1 - ppx) * (1 - ppy), l[0], l[2], l[3], l[4], l[7]);
-                Accumulate(ref dirX, ref dirY, ref len, ppx * (1 - ppy), l[1], l[3], l[4], l[5], l[8]);
-                Accumulate(ref dirX, ref dirY, ref len, (1 - ppx) * ppy, l[3], l[6], l[7], l[8], l[10]);
-                Accumulate(ref dirX, ref dirY, ref len, ppx * ppy, l[4], l[7], l[8], l[9], l[11]);
+                float w0 = (1 - ppx) * (1 - ppy), w1 = ppx * (1 - ppy), w2 = (1 - ppx) * ppy, w3 = ppx * ppy;
+                var dirX = corner[0] * w0 + corner[3] * w1 + corner[6] * w2 + corner[9] * w3;
+                var dirY = corner[1] * w0 + corner[4] * w1 + corner[7] * w2 + corner[10] * w3;
+                var len = corner[2] * w0 + corner[5] * w1 + corner[8] * w2 + corner[11] * w3;
 
                 var dirR = dirX * dirX + dirY * dirY;
                 var zero = dirR < 1f / 32768f;
@@ -242,11 +294,8 @@ public static class TileUpscaler
                 // deringing: within the 2x2 quad's range (f g j k)
                 for (var ch = 0; ch < 4; ch++)
                 {
-                    float f = c[3 * 4 + ch], g = c[4 * 4 + ch], j = c[7 * 4 + ch], k = c[8 * 4 + ch];
-                    var mn = MathF.Min(MathF.Min(f, g), MathF.Min(j, k));
-                    var mx = MathF.Max(MathF.Max(f, g), MathF.Max(j, k));
                     var acc = ch switch { 0 => aB, 1 => aG, 2 => aR, _ => aA };
-                    dst[o + ch] = Math.Clamp(aW == 0 ? f : acc / aW, mn, mx);
+                    dst[o + ch] = Math.Clamp(aW == 0 ? c[3 * 4 + ch] : acc / aW, mn[ch], mx[ch]);
                 }
             }
         }
@@ -254,30 +303,32 @@ public static class TileUpscaler
         return dst;
     }
 
-    private static void Accumulate(ref float dirX, ref float dirY, ref float len, float w, float lA, float lB, float lC, float lD, float lE)
+    /// <summary>
+    /// One corner of the quad: its direction (luma gradient) and how much of an edge it is. EASU weights the 4
+    /// corners bilinearly by where the output pixel lies, so these are worked out once per quad.
+    /// </summary>
+    private static void Corner(Span<float> into, float lA, float lB, float lC, float lD, float lE)
     {
         // horizontal: B left of C, D right; vertical: A above, E below
         var lenX = MathF.Max(MathF.Abs(lD - lC), MathF.Abs(lC - lB));
         var dX = lD - lB;
-        dirX += dX * w;
         lenX = lenX > 0 ? Math.Clamp(MathF.Abs(dX) / lenX, 0, 1) : 0;
-        len += lenX * lenX * w;
-
         var lenY = MathF.Max(MathF.Abs(lE - lC), MathF.Abs(lC - lA));
         var dY = lE - lA;
-        dirY += dY * w;
         lenY = lenY > 0 ? Math.Clamp(MathF.Abs(dY) / lenY, 0, 1) : 0;
-        len += lenY * lenY * w;
+        into[0] = dX;
+        into[1] = dY;
+        into[2] = lenX * lenX + lenY * lenY;
     }
 
     /// <summary>
     /// RCAS: each pixel sharpened against its 4 neighbours with the largest lobe that keeps it inside their range
     /// (no clipping, no halos), scaled by <paramref name="sharpness"/>. Colour stays within alpha (premultiplied).
     /// </summary>
-    private static byte[] Rcas(float[] img, int size, float sharpness)
+    private static byte[] Rcas(float[] img, int size, float sharpness, byte[]? into)
     {
         const float limit = 0.25f - 1f / 16;
-        var dst = new byte[img.Length];
+        var dst = into ?? new byte[size * size * 4];
         for (var y = 0; y < size; y++)
         {
             for (var x = 0; x < size; x++)
@@ -367,11 +418,14 @@ public static class TileUpscaler
     /// Unsharp mask (box blur of the given radius, run twice ≈ Gaussian), then rounding to bytes with colour kept
     /// within alpha (premultiplied). With a threshold, differences smaller than it are left alone.
     /// </summary>
-    private static byte[] Sharpen(float[] img, int size, float amount, int radius, float threshold)
+    private static byte[] Sharpen(float[] img, int size, float amount, int radius, float threshold, byte[]? into)
     {
-        var blurred = BoxBlur(BoxBlur(img, size, radius), size, radius);
-        var dst = new byte[img.Length];
-        for (var p = 0; p < img.Length; p += 4)
+        var n = size * size * 4;
+        var once = BoxBlur(img, size, radius);
+        var blurred = BoxBlur(once, size, radius);
+        Floats.Return(once);
+        var dst = into ?? new byte[n];
+        for (var p = 0; p < n; p += 4)
         {
             var a = Math.Clamp(img[p + 3], 0f, 255f);
             for (var c = 0; c < 3; c++)
@@ -386,13 +440,14 @@ public static class TileUpscaler
             dst[p + 3] = (byte)MathF.Round(a);
         }
 
+        Floats.Return(blurred);
         return dst;
     }
 
     private static float[] BoxBlur(float[] img, int size, int radius)
     {
-        var tmp = new float[img.Length];
-        var dst = new float[img.Length];
+        var tmp = Floats.Rent(size * size * 4);
+        var dst = Floats.Rent(size * size * 4);
         var n = 2 * radius + 1;
         // rows then columns, edges clamped
         for (var yy = 0; yy < size; yy++)
@@ -423,6 +478,7 @@ public static class TileUpscaler
             }
         }
 
+        Floats.Return(tmp);
         return dst;
     }
 }
