@@ -235,6 +235,7 @@ public sealed class AndroidBluetoothHost : IBluetoothHost
         private BluetoothGattCharacteristic? _notify;
         private string? _failure;
         private int _mtu = 23;
+        private BleSerialProfile? _profile;
         private volatile bool _closed;
         private Action<byte[], int>? _received;
         private Action? _lost;
@@ -264,8 +265,9 @@ public sealed class AndroidBluetoothHost : IBluetoothHost
         {
             if (newState == ProfileState.Connected && status == GattStatus.Success)
             {
-                // bigger packets for MAVLink; the services are looked up once the MTU is settled
-                if (gatt?.RequestMtu(247) != true)
+                // bigger packets for MAVLink (517, the most Android asks for; the BLE bridge asks for the same);
+                // the services are looked up once the MTU is settled
+                if (gatt?.RequestMtu(517) != true)
                     gatt?.DiscoverServices();
                 return;
             }
@@ -306,11 +308,12 @@ public sealed class AndroidBluetoothHost : IBluetoothHost
             var profile = BleSerialProfile.Find(services.Select(s => Guid.Parse(s.Uuid!.ToString())));
             if (profile == null)
             {
-                _failure = "the device has no serial service (Nordic UART, HM-10 or Microchip)";
+                _failure = $"the device has no serial service this app knows ({BleSerialProfile.KnownNames})";
                 _ready.Set();
                 return;
             }
 
+            _profile = profile;
             var service = services.First(s => Guid.Parse(s.Uuid!.ToString()) == profile.Service);
             _write = service.GetCharacteristic(UUID.FromString(profile.Write.ToString()));
             _notify = service.GetCharacteristic(UUID.FromString(profile.Notify.ToString()));
@@ -354,7 +357,8 @@ public sealed class AndroidBluetoothHost : IBluetoothHost
             var ch = _write;
             if (_closed || gatt == null || ch == null)
                 throw new IOException("The Bluetooth LE link is closed.");
-            var chunk = Math.Max(20, _mtu - 3);
+            // MTU - 3, or 20 bytes a little apart for CC2541 / HM-10 modules
+            var (chunk, pause) = BleWrites.Plan(_profile, _mtu);
             var noResponse = (ch.Properties & GattProperty.WriteNoResponse) != 0;
             _writeLock.Wait();
             try
@@ -383,6 +387,8 @@ public sealed class AndroidBluetoothHost : IBluetoothHost
                         throw new IOException("The Bluetooth LE link is closed.");
                     offset += n;
                     count -= n;
+                    if (count > 0 && pause > TimeSpan.Zero)
+                        Thread.Sleep(pause);
                 }
             }
             finally

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Windows-only services of the desktop app, through the Windows Runtime (WinRT) APIs: Bluetooth LE
+    serial links (Windows.Devices.Bluetooth). MissionPlanner.App stays plain net10.0 for every OS; on
+    Windows its build copies this assembly and the WinRT projection next to it, and the app loads it at
+    start (Services/PlatformServices.cs). Builds on any OS (EnableWindowsTargeting), runs on Windows 10 2004 (19041) and later.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>MissionPlanner.App.Windows</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- the app loads Core itself: not copied again -->
+    <ProjectReference Include="..\MissionPlanner.App.Core\MissionPlanner.App.Core.csproj" Private="false" />
+  </ItemGroup>
+
+  <!-- what the app copies next to itself: this assembly and the WinRT projection (not Core and the libraries it already has) -->
+  <Target Name="GetWindowsServicesFiles" DependsOnTargets="Build" Returns="@(_WindowsServicesFile)">
+    <ItemGroup>
+      <_WindowsServicesFile Include="$(TargetPath)" />
+      <_WindowsServicesFile Include="@(ReferencePath)"
+                            Condition="'%(Filename)' == 'Microsoft.Windows.SDK.NET' or '%(Filename)' == 'WinRT.Runtime'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

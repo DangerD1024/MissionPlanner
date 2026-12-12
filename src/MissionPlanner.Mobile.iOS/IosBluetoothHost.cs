@@ -153,6 +153,7 @@ public sealed class IosBluetoothHost : IBluetoothHost
         private readonly SemaphoreSlim _writeLock = new(1, 1);
         private CBCharacteristic? _write;
         private CBCharacteristic? _notify;
+        private BleSerialProfile? _profile;
         private string? _failure;
         private volatile bool _closed;
         private Action<byte[], int>? _received;
@@ -228,11 +229,12 @@ public sealed class IosBluetoothHost : IBluetoothHost
             var profile = BleSerialProfile.Find(services.Select(s => ToGuid(s.UUID)));
             if (error != null || profile == null)
             {
-                _failure = error?.LocalizedDescription ?? "the device has no serial service (Nordic UART, HM-10 or Microchip)";
+                _failure = error?.LocalizedDescription ?? $"the device has no serial service this app knows ({BleSerialProfile.KnownNames})";
                 _ready.Set();
                 return;
             }
 
+            _profile = profile;
             var service = services.First(s => ToGuid(s.UUID) == profile.Service);
             peripheral.DiscoverCharacteristics(service);
         }
@@ -280,7 +282,8 @@ public sealed class IosBluetoothHost : IBluetoothHost
                 throw new IOException("The Bluetooth LE link is closed.");
             var noResponse = (ch.Properties & CBCharacteristicProperties.WriteWithoutResponse) != 0;
             var type = noResponse ? CBCharacteristicWriteType.WithoutResponse : CBCharacteristicWriteType.WithResponse;
-            var chunk = Math.Max(20, (int)_peripheral.GetMaximumWriteValueLength(type));
+            // what the link takes (MTU - 3), or 20 bytes a little apart for CC2541 / HM-10 modules
+            var (chunk, pause) = BleWrites.Plan(_profile, (int)_peripheral.GetMaximumWriteValueLength(type) + BleWrites.AttHeader);
             _writeLock.Wait();
             try
             {
@@ -302,6 +305,8 @@ public sealed class IosBluetoothHost : IBluetoothHost
                         throw new IOException("The Bluetooth LE link is closed.");
                     offset += n;
                     count -= n;
+                    if (count > 0 && pause > TimeSpan.Zero)
+                        Thread.Sleep(pause);
                 }
             }
             finally

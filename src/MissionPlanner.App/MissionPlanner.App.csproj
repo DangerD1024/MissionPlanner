@@ -40,6 +40,27 @@
     <ProjectReference Include="..\MissionPlanner.App.Core\MissionPlanner.App.Core.csproj" />
   </ItemGroup>
 
+  <!-- Windows-only services (Bluetooth LE links through WinRT): a net10.0-windows assembly the app loads at start on
+       Windows (Services/PlatformServices.cs). It and the WinRT projection are copied next to the app when building on
+       Windows or for a win-* runtime (the MSI's publish); other builds go without and have no Bluetooth LE. -->
+  <PropertyGroup>
+    <WithWindowsServices Condition="'$(WithWindowsServices)' == '' and '$(RuntimeIdentifier)' != ''">$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win'))</WithWindowsServices>
+    <WithWindowsServices Condition="'$(WithWindowsServices)' == ''">$([MSBuild]::IsOSPlatform('Windows'))</WithWindowsServices>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WithWindowsServices)' == 'true'">
+    <ProjectReference Include="..\MissionPlanner.App.Windows\MissionPlanner.App.Windows.csproj" ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishReadyToRun"
+                      Targets="GetWindowsServicesFiles" OutputItemType="_WindowsServicesFile" />
+  </ItemGroup>
+  <Target Name="AddWindowsServicesFiles" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveProjectReferences"
+          Condition="'$(WithWindowsServices)' == 'true'">
+    <ItemGroup>
+      <None Include="@(_WindowsServicesFile)" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
+            CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
   <!-- data files the shared libraries look for next to the executable, taken from the repo root -->
   <ItemGroup>
     <Content Include="..\..\ParameterMetaDataBackup.xml" Link="ParameterMetaDataBackup.xml" CopyToOutputDirectory="PreserveNewest" />

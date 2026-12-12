@@ -40,10 +40,14 @@ internal sealed class FakeUi : IUiDispatcher, IDialogService, IWindowService
 
     public void Show(PageViewModel page, double width = 1100, double height = 750) => Shown.Add(page);
     public List<PageViewModel> Dialogs { get; } = new();
+
+    /// <summary>What a dialog does while it is open, and how it closes; by default it is cancelled.</summary>
+    public Func<PageViewModel, Task<bool>>? DialogAnswer { get; set; }
+
     public Task<bool> ShowDialogAsync(PageViewModel page, double width = 1000, double height = 700)
     {
         Dialogs.Add(page);
-        return Task.FromResult(false);
+        return DialogAnswer?.Invoke(page) ?? Task.FromResult(false);
     }
 
     public static AppServices Services(out FakeUi ui)

@@ -76,6 +76,8 @@ public sealed class App : Application
 
     private AppServices CreateServices(AvaloniaDispatcher dispatcher, DialogService dialogs, WindowService windows, ThemeService themes)
     {
+        // OS-only links (Bluetooth LE on Windows), before the connect bar lists the ports
+        PlatformServices.Register();
         var services = new AppServices(dispatcher, dialogs, windows) { Themes = themes };
         _services = services;
 

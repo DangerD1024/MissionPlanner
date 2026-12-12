@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MissionPlanner.App.Core.Links;
+using MissionPlanner.App.Core.Links.Bluetooth;
 using MissionPlanner.App.Core.Services;
 using MissionPlanner.App.Core.Session;
 using MissionPlanner.Utilities;
@@ -20,12 +21,21 @@ public sealed partial class ConnectionViewModel : ObservableObject
     public const string Udp = "UDP";
     public const string UdpClient = "UDPCl";
 
+    /// <summary>Bluetooth LE devices connected to before, listed beside the serial ports.</summary>
+    public const string BleDevicesKey = "next_ble_devices";
+
     private readonly AppServices _services;
+    private readonly IBluetoothHost? _bluetooth;
+    private readonly BleDeviceMemory _bleDevices;
     private CancellationTokenSource? _connectCancel;
 
-    public ConnectionViewModel(AppServices services)
+    public ConnectionViewModel(AppServices services, IBluetoothHost? bluetooth = null)
     {
         _services = services;
+        // Bluetooth LE on the desktop where the platform supplies it (Windows)
+        _bluetooth = bluetooth ?? LinkFactory.BluetoothHost;
+        _bleDevices = BleDeviceMemory.Parse(Settings.Instance[BleDevicesKey]);
+        BleScanEntry = L.Tr("Scan Bluetooth LE…");
         Bauds = [4800, 9600, 14400, 19200, 28800, 38400, 57600, 115200, 230400, 460800, 921600, 1500000, 2000000];
 
         _selectedBaud = int.TryParse(Settings.Instance["baudrate"], out var b) ? b : 115200;
@@ -257,7 +267,26 @@ public sealed partial class ConnectionViewModel : ObservableObject
 
     public double ProgressValue => Math.Clamp(ProgressPercent, 0, 100);
 
-    public bool IsSerial => SelectedPort is not (Tcp or Udp or UdpClient);
+    /// <summary>A port that takes a baud rate (not a network link, not Bluetooth LE).</summary>
+    public bool IsSerial => SelectedPort is not (Tcp or Udp or UdpClient) && !IsBluetoothEntry(SelectedPort);
+
+    /// <summary>The port-box entry that opens the Bluetooth LE device picker (when the platform has Bluetooth LE).</summary>
+    public string BleScanEntry { get; }
+
+    public bool HasBluetooth => _bluetooth != null;
+
+    /// <summary>The connect bar's Bluetooth button: the device picker, then connect to the chosen device.</summary>
+    [RelayCommand]
+    private async Task ConnectBluetoothAsync()
+    {
+        if (_bluetooth == null || State != LinkState.Disconnected)
+            return;
+        SelectedPort = BleScanEntry;
+        await ToggleConnectAsync();
+    }
+
+    private bool IsBluetoothEntry(string? port) =>
+        _bluetooth != null && port != null && (port == BleScanEntry || _bleDevices.FindByLabel(port) != null);
 
     public bool IsConnected => State == LinkState.Connected;
 
@@ -318,6 +347,13 @@ public sealed partial class ConnectionViewModel : ObservableObject
         Ports.Clear();
         foreach (var p in LinkFactory.GetSerialPortNames().OrderBy(p => p, StringComparer.Ordinal))
             Ports.Add(p);
+        if (_bluetooth != null)
+        {
+            foreach (var d in _bleDevices.Devices)
+                Ports.Add(_bleDevices.Label(d));
+            Ports.Add(BleScanEntry);
+        }
+
         Ports.Add(Tcp);
         Ports.Add(Udp);
         Ports.Add(UdpClient);
@@ -412,6 +448,11 @@ public sealed partial class ConnectionViewModel : ObservableObject
 
     private async Task<LinkSpec?> BuildSpecAsync()
     {
+        if (_bluetooth != null && SelectedPort == BleScanEntry)
+            return await PickBluetoothAsync(_bluetooth);
+        if (_bluetooth != null && _bleDevices.FindByLabel(SelectedPort) is { } known)
+            return BluetoothSpec(known);
+
         switch (SelectedPort)
         {
             case Tcp:
@@ -457,6 +498,25 @@ public sealed partial class ConnectionViewModel : ObservableObject
                 return null;
             }
         }
+    }
+
+    /// <summary>Scans for Bluetooth LE serial devices in a dialog; the chosen one is remembered and selected in the port box.</summary>
+    private async Task<LinkSpec?> PickBluetoothAsync(IBluetoothHost bluetooth)
+    {
+        using var picker = new BluetoothScanViewModel(_services, bluetooth);
+        if (!await _services.Windows.ShowDialogAsync(picker, 520, 460) || picker.Result is not { } device)
+            return null;
+        return BluetoothSpec(device);
+    }
+
+    /// <summary>The link to a Bluetooth LE device (the baud rate means nothing to it); the device goes first in the port box.</summary>
+    private LinkSpec BluetoothSpec(BluetoothDeviceInfo device)
+    {
+        _bleDevices.Remember(device);
+        Settings.Instance[BleDevicesKey] = _bleDevices.ToString();
+        RefreshPorts();
+        SelectedPort = _bleDevices.Label(_bleDevices.Devices[0]);
+        return LinkSpec.Serial(device.Address.ToString(), SelectedBaud);
     }
 
     private void OnStateChanged()
