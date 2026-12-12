@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MissionPlanner.App.Core.ViewModels"
+             xmlns:bt="using:MissionPlanner.App.Core.Links.Bluetooth"
+             xmlns:l="using:MissionPlanner.App.Localization"
+             x:Class="MissionPlanner.App.Views.BluetoothScanView"
+             x:DataType="vm:BluetoothScanViewModel">
+
+  <!-- the connect bar's Bluetooth LE picker: devices with a serial service, found while the window is open -->
+  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="18">
+    <TextBlock Classes="muted" FontSize="12" Text="{Binding Hint}" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+    <Border Grid.Row="1" Classes="card" Padding="4">
+      <ListBox x:Name="DeviceList" ItemsSource="{Binding Devices}" SelectedItem="{Binding Selected}" Background="Transparent">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="bt:BluetoothDeviceInfo">
+            <StackPanel Spacing="1" Margin="0,2">
+              <TextBlock Text="{Binding Name, TargetNullValue=?}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding Address.PlatformId}" FontSize="11" Classes="muted" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+
+    <StackPanel Grid.Row="2" Spacing="6" Margin="0,10,0,0">
+      <ProgressBar Height="3" MinHeight="3" CornerRadius="0" IsIndeterminate="True" Background="Transparent"
+                   Foreground="{DynamicResource Accent}" IsVisible="{Binding IsScanning}" />
+      <TextBlock Classes="muted" FontSize="12" Text="{Binding Status}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="0,12,0,0">
+      <Button Content="{Binding ScanText}" Command="{Binding ToggleScanCommand}" />
+      <CheckBox Grid.Column="1" Margin="12,0,0,0" IsChecked="{Binding ShowAll}" Content="{l:Tr 'Show all'}"
+                ToolTip.Tip="{l:Tr 'List every named Bluetooth LE device, also those that do not look like a telemetry module or flight controller'}" />
+      <Button Grid.Column="3" Content="{l:Tr 'Cancel'}" Margin="8,0,0,0" Command="{Binding CancelCommand}" />
+      <Button Grid.Column="4" Classes="accent" Content="{l:Tr 'Connect'}" Margin="8,0,0,0" Command="{Binding ConnectCommand}" />
+    </Grid>
+  </Grid>
+</UserControl>

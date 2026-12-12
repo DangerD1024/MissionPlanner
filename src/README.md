@@ -29,10 +29,20 @@ pages that need them appear when they arrive.
 |---|---|
 | `MissionPlanner.App.Core` | Services (session, parameters, mission, map tiles) and view-models. No UI framework types. |
 | `MissionPlanner.App` | Avalonia views, controls (map, HUD, layers) and the desktop entry point. |
+| `MissionPlanner.App.Windows` | Windows-only services through WinRT (`net10.0-windows`): Bluetooth LE serial links. Copied next to the app by its Windows builds and loaded at start (`App/Services/PlatformServices.cs`); other OSes build and run without it. |
 | `MissionPlanner.App.Tests` | MSTest: protocol flows against scripted fake vehicles (TCP/UDP/serial pty), page logic, parsers. |
 | `MissionPlanner.Mobile` | The phone app's UI (portrait): Fly, Plan, Setup, Messages, Link. Reuses Core's view-models and links the desktop HUD, map and layers. |
 | `MissionPlanner.Mobile.Desktop` | The phone app in a phone-sized window, for developing the mobile UI on a computer. |
 | `MissionPlanner.Mobile.Android` | The Android app (not in the solution: it needs the .NET Android workload). |
+
+Bluetooth LE on the desktop (Windows 10 2004 and later): the Bluetooth button beside the port box (or "Scan Bluetooth
+LE…" in it) opens a picker that scans for the ESP32 BLE-USB MAVLink bridge ("MP-Bridge-XXXX", Nordic UART), HM-10 /
+CC2541 modules and flight controllers with Bluetooth (SpeedyBee F405 Wing and others, Diatone Mamba "APP"), by the
+service they advertise or by their name ("Show all" lists every named device); connecting reads the device's services
+and uses the first known serial profile (`BleSerialProfile.Known`, also used by the phone apps). The chosen device stays
+in the port box ("MP-Bridge-1A2B · Bluetooth LE") for the next time. Writes are cut to the agreed ATT MTU - 3 (HM-10
+modules: 20 bytes, 30 ms apart), and a device that goes away closes the link as an unplugged USB port does. Classic
+Bluetooth serial devices are COM ports once paired in Windows. Linux and macOS have no Bluetooth LE links yet.
 
 ## Build, run, test (any OS with the .NET 10 SDK)
 
