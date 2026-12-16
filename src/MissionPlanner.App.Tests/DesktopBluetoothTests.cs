@@ -83,7 +83,7 @@ public class DesktopBluetoothTests
     public void SmallWriteModulesGetTwentyBytesApart()
     {
         var nus = BleSerialProfile.Find([Nus])!;
-        Assert.AreEqual((514, TimeSpan.Zero), BleWrites.Plan(nus, 517));
+        Assert.AreEqual((512, TimeSpan.Zero), BleWrites.Plan(nus, 517), "an attribute holds 512 bytes at most");
         Assert.AreEqual((20, TimeSpan.Zero), BleWrites.Plan(nus, 23), "no MTU agreed: 20 bytes");
         Assert.AreEqual((20, TimeSpan.Zero), BleWrites.Plan(null, 0));
         var hm10 = BleSerialProfile.Find([Guid.Parse("0000FFE0-0000-1000-8000-00805F9B34FB")])!;
@@ -95,7 +95,7 @@ public class DesktopBluetoothTests
     [TestMethod]
     public void WritesAreCutToTheMtuLessTheAttHeader()
     {
-        Assert.AreEqual(514, BleWrites.PayloadSize(517), "the bridge asks for MTU 517");
+        Assert.AreEqual(512, BleWrites.PayloadSize(517), "the bridge asks for MTU 517; an attribute holds 512");
         Assert.AreEqual(20, BleWrites.PayloadSize(23));
         Assert.AreEqual(20, BleWrites.PayloadSize(0), "an unknown MTU is the default 23");
         Assert.AreEqual(244, BleWrites.PayloadSize(247));

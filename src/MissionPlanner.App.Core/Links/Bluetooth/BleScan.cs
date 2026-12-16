@@ -68,8 +68,14 @@ public static class BleWrites
     /// <summary>The default ATT MTU of every LE link, before a larger one is agreed.</summary>
     public const int DefaultMtu = 23;
 
-    /// <summary>The largest characteristic value one write carries: MTU - 3 (20 bytes on the default MTU).</summary>
-    public static int PayloadSize(int attMtu) => Math.Max(DefaultMtu, attMtu) - AttHeader;
+    /// <summary>The longest value an attribute may have (Bluetooth Core, ATT): a longer write is refused.</summary>
+    public const int MaxAttributeValue = 512;
+
+    /// <summary>
+    /// The largest characteristic value one write carries: MTU - 3 (20 bytes on the default MTU), and never over
+    /// the 512 bytes an attribute holds (with MTU 517 the link takes 514, the characteristic only 512).
+    /// </summary>
+    public static int PayloadSize(int attMtu) => Math.Min(MaxAttributeValue, Math.Max(DefaultMtu, attMtu) - AttHeader);
 
     /// <summary>The pause after each write to a module that wants small writes (CC2541 / HM-10).</summary>
     public static readonly TimeSpan SmallWritePause = TimeSpan.FromMilliseconds(30);
