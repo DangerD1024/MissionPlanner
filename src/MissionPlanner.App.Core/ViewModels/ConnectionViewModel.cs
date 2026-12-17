@@ -312,6 +312,7 @@ public sealed partial class ConnectionViewModel : ObservableObject
     /// <summary>Called by the shell's UI tick.</summary>
     public void Tick()
     {
+        WatchPorts();
         var s = _services.Session;
         var replaying = State == LinkState.Disconnected && s.Mav.logplaybackfile != null;
         if (replaying != IsReplaying)
@@ -343,22 +344,100 @@ public sealed partial class ConnectionViewModel : ObservableObject
     [RelayCommand]
     private void RefreshPorts()
     {
-        var current = SelectedPort;
-        Ports.Clear();
-        foreach (var p in LinkFactory.GetSerialPortNames().OrderBy(p => p, StringComparer.Ordinal))
-            Ports.Add(p);
+        // read the device names first: the list's item text comes from them
+        SerialPortDescriptions.Refresh();
+        var serial = LinkFactory.GetSerialPortNames().OrderBy(p => p, StringComparer.Ordinal).ToList();
+        _portSignature = PortSignature(serial);
+
+        var wanted = new List<string>(serial);
         if (_bluetooth != null)
         {
             foreach (var d in _bleDevices.Devices)
-                Ports.Add(_bleDevices.Label(d));
-            Ports.Add(BleScanEntry);
+                wanted.Add(_bleDevices.Label(d));
+            wanted.Add(BleScanEntry);
         }
 
-        Ports.Add(Tcp);
-        Ports.Add(Udp);
-        Ports.Add(UdpClient);
-        if (current != null && Ports.Contains(current))
+        wanted.Add(Tcp);
+        wanted.Add(Udp);
+        wanted.Add(UdpClient);
+
+        var current = SelectedPort;
+        var added = serial.Where(p => !Ports.Contains(p)).ToList();
+        SyncPorts(Ports, wanted);
+
+        // the chosen port was unplugged and another one appeared: that is the one to connect to now
+        if (current != null && !Ports.Contains(current) && added.Count > 0 && Ports.Count > 0)
+            SelectedPort = added[0];
+        else if (current != null && Ports.Contains(current) && SelectedPort != current)
             SelectedPort = current;
+        else if (SelectedPort == null || !Ports.Contains(SelectedPort))
+            SelectedPort = Ports.FirstOrDefault(p => p.StartsWith('/') || p.StartsWith("COM", StringComparison.Ordinal)) ?? Tcp;
+    }
+
+    /// <summary>
+    /// Makes <paramref name="list"/> equal to <paramref name="wanted"/> by removing and inserting
+    /// only what changed, so the selection and an open drop-down are left alone.
+    /// </summary>
+    internal static void SyncPorts(ObservableCollection<string> list, IReadOnlyList<string> wanted)
+    {
+        for (var i = list.Count - 1; i >= 0; i--)
+        {
+            if (!wanted.Contains(list[i]))
+                list.RemoveAt(i);
+        }
+
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            if (i < list.Count && list[i] == wanted[i])
+                continue;
+            var at = list.IndexOf(wanted[i]);
+            if (at >= 0)
+                list.Move(at, i);
+            else
+                list.Insert(i, wanted[i]);
+        }
+    }
+
+    internal static string PortSignature(IEnumerable<string> ports) =>
+        string.Join("\n", ports.OrderBy(p => p, StringComparer.Ordinal));
+
+    private string _portSignature = "";
+    private int _portTick;
+    private int _portCheckBusy;
+
+    /// <summary>
+    /// Plugged-in and unplugged serial ports appear in and leave the list by themselves, as in
+    /// Mission Planner. Once a second, while no link is open, the OS port list (names only, no
+    /// port is opened) is read off the UI thread; the list is rebuilt only when it changed.
+    /// </summary>
+    private void WatchPorts()
+    {
+        if (++_portTick % 20 != 0 || State != LinkState.Disconnected || Interlocked.Exchange(ref _portCheckBusy, 1) != 0)
+            return;
+
+        var known = _portSignature;
+        Task.Run(() =>
+        {
+            try
+            {
+                if (PortSignature(LinkFactory.GetSerialPortNames()) != known)
+                {
+                    _services.Dispatcher.Post(() =>
+                    {
+                        if (State == LinkState.Disconnected)
+                            RefreshPorts();
+                    });
+                }
+            }
+            catch (Exception)
+            {
+                // the port list is read again in a second
+            }
+            finally
+            {
+                Volatile.Write(ref _portCheckBusy, 0);
+            }
+        });
     }
 
     partial void OnSelectedVehicleChanged(VehicleOption? value)
