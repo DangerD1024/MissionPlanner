@@ -144,7 +144,7 @@ public sealed partial class FlightDataView : UserControl
                 return;
             items.Add(new Separator());
             items.Add(HudVideoMenu.Item("HUD options…", () => _ = _vm.OpenHudOptionsAsync()));
-            items.Add(HudVideoMenu.Item("Swap with map", () => _vm.SwapHudCommand.Execute(null)));
+            items.Add(HudVideoMenu.Item(_vm.IsHudSwapped ? "Swap back" : "Swap with map", () => _vm.SwapHudCommand.Execute(null)));
             items.Add(HudVideoMenu.Item("Detach HUD (own window)", () => _vm.IsHudDetached = true));
         });
 
@@ -258,6 +258,12 @@ public sealed partial class FlightDataView : UserControl
             HudPanel.Children.Insert(0, HudControl);
             Map2DPanel.Children.Insert(0, Map);
         }
+
+        // the HUD's right-click menu goes with the HUD: left on the corner it would open over the map
+        // (together with the map's own menu) and the HUD on the map side would have none
+        var hudMenu = HudHost.ContextMenu ?? SwapHost.ContextMenu;
+        HudHost.ContextMenu = swapped ? null : hudMenu;
+        SwapHost.ContextMenu = swapped ? hudMenu : null;
 
         SwapHost.IsVisible = swapped;
         HudControl.Refresh();
